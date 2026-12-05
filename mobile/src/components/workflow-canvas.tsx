@@ -26,6 +26,7 @@ import { AiMark } from '@/components/ai-mark';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { ApiError, Workflow, workflowsApi, WorkflowStepConfig } from '@/auth/auth-api';
 import { MappingSource, StepConfigDrawer, StepDraft } from '@/components/automation/step-config-drawer';
+import { useStepIssues } from '@/components/automation/step-status';
 
 const NODE_W = 96;
 const NODE_H = 90;
@@ -216,8 +217,8 @@ function useHeaderMetrics() {
   return { k, btn, top, bottom: top + btn + 14 };
 }
 
-function Header({ name, onName, onBack, onPublish, busy, active }: {
-  name: string; onName: (v: string) => void; onBack: () => void; onPublish: () => void; busy: boolean; active: boolean;
+function Header({ name, onName, onBack, onPublish, onPause, busy, active }: {
+  name: string; onName: (v: string) => void; onBack: () => void; onPublish: () => void; onPause: () => void; busy: boolean; active: boolean;
 }) {
   const { k, btn, top } = useHeaderMetrics();
   const [draft, setDraft] = useState(name);
@@ -267,12 +268,12 @@ function Header({ name, onName, onBack, onPublish, busy, active }: {
         )}
       </View>
       <Pressable
-        accessibilityLabel={active ? 'Update published workflow' : 'Publish workflow'}
+        accessibilityLabel={active ? 'Pause workflow' : 'Publish workflow'}
         disabled={busy}
-        onPress={onPublish}
-        style={({ pressed }) => [styles.publishBtn, { height: btn, borderRadius: btn / 2, paddingHorizontal: Math.round(16 * k) }, active && styles.publishBtnLive, (pressed || busy) && styles.pressed]}>
-        <IconifyIcon color={active ? '#21825B' : '#141518'} name={busy ? 'lucide:loader' : active ? 'lucide:circle-check' : 'lucide:upload'} size={Math.round(16 * k)} />
-        <Text style={[styles.publishText, { fontSize: Math.round(14 * k) }, active && styles.publishTextLive]}>{active ? 'Published' : 'Publish'}</Text>
+        onPress={active ? onPause : onPublish}
+        style={({ pressed }) => [styles.publishBtn, { height: btn, borderRadius: btn / 2, paddingHorizontal: Math.round(16 * k) }, active && styles.pauseBtn, (pressed || busy) && styles.pressed]}>
+        <IconifyIcon color={active ? '#D93D42' : '#141518'} name={busy ? 'lucide:loader' : active ? 'lucide:circle-stop' : 'lucide:upload'} size={Math.round((active ? 19 : 16) * k)} />
+        <Text style={[styles.publishText, { fontSize: Math.round(14 * k) }, active && styles.pauseText]}>{active ? 'Pause' : 'Publish'}</Text>
       </Pressable>
     </View>
   );
@@ -464,7 +465,7 @@ function ContextMenu({ items, onClose, right, bottom }: { items: MenuItem[]; onC
               accessibilityRole="menuitem"
               onPress={() => close(item.onPress)}
               style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}>
-              <IconifyIcon color={item.danger ? '#E0242B' : '#141518'} name={item.icon} size={22} />
+              <IconifyIcon color={item.danger ? '#E0242B' : '#141518'} name={item.icon} size={19} />
               <Text style={[styles.menuText, item.danger && styles.menuTextDanger]}>{item.label}</Text>
             </Pressable>
           </View>
@@ -535,6 +536,12 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const [editingConfigNode, setEditingConfigNode] = useState<string | null>(null);
   // Per-node automation settings and the saved workflow they publish to.
   const [stepDrafts, setStepDrafts] = useState<Record<string, StepDraft>>({});
+  // Steps whose drawer was opened and closed before (or saved earlier); only these show problems in the drawer.
+  const seenSteps = useRef(new Set<string>());
+  const stepIssues = useStepIssues(
+    useMemo(() => nodes.map((n) => ({ key: n.key, appId: n.id, role: n.parent ? 'action' as const : 'trigger' as const })), [nodes]),
+    stepDrafts,
+  );
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [running, setRunning] = useState(false);
@@ -754,6 +761,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   }, [drawerAnim]);
 
   const closeConfig = () => {
+    if (configKey) seenSteps.current.add(configKey);
     Animated.timing(configAnim, { toValue: 0, duration: 260, easing: Easing.bezier(0.4, 0, 1, 1), useNativeDriver: NATIVE }).start(({ finished }) => {
       if (finished) setConfigApp(null);
     });
@@ -1052,6 +1060,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
       setName(loaded.name);
       setNodes(loadedNodes);
       setStepDrafts(loadedSteps);
+      seenSteps.current = new Set(Object.keys(loadedSteps));
       setSavedSnap(JSON.stringify({ name: loaded.name, nodes: loadedNodes, steps: loadedSteps }));
       // Workflows turned off by the server (revoked account, repeated failures) explain why.
       if (loaded.status === 'error' && loaded.statusReason) showNotice(`This workflow was turned off: ${loaded.statusReason}`, true);
@@ -1070,7 +1079,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const goBack = () => (dirty ? setDialog('leave') : leave());
 
   // Android back asks before discarding changes (open drawers handle back first).
-  const backRef = useRef<() => boolean>(() => false);
+  const backRef = useRef(() => false);
   backRef.current = () => {
     if (menuOpen) { setMenuOpen(false); return true; }
     if (dialog) { if (!saving) setDialog(null); return true; }
@@ -1181,7 +1190,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
     setSaving(true);
     try {
       setWorkflow(await workflowsApi.pause(workflow.id));
-      showNotice('Workflow stopped. It won’t run again until you publish it.');
+      showNotice('Workflow paused. Publish it again to resume.');
     } catch (error) {
       showNotice(error instanceof Error ? error.message : 'The workflow could not be stopped.', true);
     } finally {
@@ -1253,7 +1262,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
       showNotice('Running your workflow…');
       for (let attempt = 0; attempt < 20; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        const latest = await workflowsApi.runStatus(saved.id, started.id);
+        const latest = (await workflowsApi.runs(saved.id)).find((item) => item.id === started.id);
         if (latest?.status === 'succeeded') { showNotice('Test run succeeded. Every step completed.'); return; }
         if (latest?.status === 'failed') { showNotice(latest.error ?? 'The test run failed.', true); return; }
       }
@@ -1385,7 +1394,14 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
                     isDragged && styles.nodePlaceholder,
                     isDrop && [styles.nodeDrop, { borderColor: n.accent, transform: [{ scale: dropPulse }] }],
                   ]}>
-                  <IconifyIcon color={n.iconColor} name={n.icon} size={28} />
+                  <View>
+                    <IconifyIcon color={n.iconColor} name={n.icon} size={28} />
+                    {stepIssues[n.key] ? (
+                      <View accessibilityLabel={stepIssues[n.key].title} style={[styles.issueBadge, stepIssues[n.key].level === 'warning' && styles.issueBadgeWarn]}>
+                        <IconifyIcon color="#FFFFFF" name="lucide:circle-alert" size={12} />
+                      </View>
+                    ) : null}
+                  </View>
                   <Text numberOfLines={1} style={styles.nodeLabel}>
                     {n.label}
                   </Text>
@@ -1567,10 +1583,11 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
           </View>
           <Header
             active={workflow?.status === 'active'}
-            busy={running}
+            busy={running || saving}
             name={name}
             onBack={goBack}
             onName={renameWorkflow}
+            onPause={() => void stopWorkflow()}
             onPublish={() => void publish()}
           />
 
@@ -1621,9 +1638,6 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
             bottom={20 + 56 + 10}
             items={[
               { key: 'save', label: saving ? 'Saving…' : 'Save', icon: 'lucide:save', onPress: () => void saveFromMenu() },
-              ...(workflow?.status === 'active'
-                ? [{ key: 'stop', label: 'Stop workflow', icon: 'lucide:circle-stop' as const, onPress: () => void stopWorkflow() }]
-                : []),
               { key: 'share', label: 'Share', icon: 'lucide:share-2', onPress: () => showNotice('Sharing is coming soon.') },
               { key: 'delete', label: 'Delete', icon: 'lucide:trash-2', danger: true, onPress: () => setDialog('delete') },
             ]}
@@ -1670,6 +1684,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
             role={node?.parent ? 'action' : 'trigger'}
             stepNumber={index >= 0 ? index + 1 : 1}
             value={stepDrafts[configKey] ?? { input: {} }}
+            issue={seenSteps.current.has(configKey) ? stepIssues[configKey] : undefined}
             sources={mappingSources(configKey)}
             anim={configAnim}
             onChange={(draft, operationName) => updateStep(configKey, draft, operationName)}
@@ -1753,9 +1768,14 @@ const styles = StyleSheet.create({
     outlineStyle: 'none',
   } as object,
   publishBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: '#F5F5F3' },
-  publishBtnLive: { backgroundColor: '#E8F6EF' },
   publishText: { fontWeight: '600', color: '#141518', letterSpacing: -0.2 },
-  publishTextLive: { color: '#21825B' },
+  pauseBtn: { backgroundColor: '#FDECEC' },
+  pauseText: { color: '#D93D42' },
+  issueBadge: {
+    position: 'absolute', right: -7, bottom: -5, width: 17, height: 17, borderRadius: 9,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5484D', borderWidth: 2, borderColor: '#FFFFFF',
+  },
+  issueBadgeWarn: { backgroundColor: '#F2A60C' },
   testLabel: { marginTop: 2, fontSize: 10, lineHeight: 12, fontWeight: '600', color: '#1B1C1E', letterSpacing: 0.2 },
   canvas: {
     flex: 1,
@@ -2020,9 +2040,9 @@ const styles = StyleSheet.create({
   overlayLayer: { ...StyleSheet.absoluteFill, zIndex: 120, elevation: 120 } as object,
   menu: {
     position: 'absolute',
-    minWidth: 224,
-    paddingVertical: 10,
-    borderRadius: 26,
+    minWidth: 176,
+    paddingVertical: 6,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.93)',
     // An outset box-shadow is painted only outside the card, so it stays clean
     // behind the translucent fill on every platform (unlike Android elevation).
@@ -2030,9 +2050,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { backdropFilter: 'blur(12px)' }, default: {} }),
     transformOrigin: 'bottom right',
   } as object,
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 18, marginHorizontal: 6, paddingHorizontal: 16, height: 54, borderRadius: 16 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 6, paddingLeft: 12, paddingRight: 18, height: 44, borderRadius: 10 },
   menuItemPressed: { backgroundColor: 'rgba(20,21,24,0.04)' },
-  menuText: { fontSize: 16, fontWeight: '400', color: '#141518', letterSpacing: -0.1 },
+  menuText: { fontSize: 15, fontWeight: '400', color: '#141518', letterSpacing: -0.1 },
   menuTextDanger: { color: '#E0242B' },
   menuRow: { backgroundColor: 'transparent' },
   dialogLayer: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },

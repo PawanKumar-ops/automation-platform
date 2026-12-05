@@ -13,6 +13,7 @@ type IconCollection = {
   height?: number;
   width?: number;
   icons: Record<string, IconData>;
+  aliases?: Record<string, { parent: string }>;
 };
 
 const collections: Record<string, IconCollection> = {
@@ -30,7 +31,8 @@ type IconifyIconProps = {
 export function IconifyIcon({ color = '#111111', name, size = 20 }: IconifyIconProps) {
   const [prefix, iconName] = name.split(':');
   const collection = collections[prefix];
-  const icon = collection?.icons[iconName];
+  // Renamed icons live under `aliases`; follow them to the real icon.
+  const icon = collection?.icons[iconName] ?? collection?.icons[collection.aliases?.[iconName]?.parent ?? ''];
 
   if (!icon) {
     return null;

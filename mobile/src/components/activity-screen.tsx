@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -75,6 +75,14 @@ export function ActivityScreen() {
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [range, setRange] = useState<Range>('week');
     const [filterOpen, setFilterOpen] = useState(false);
+    // Phone back returns to Home (Activity replaces Home in the stack, so there's nothing to pop).
+    useEffect(() => {
+        const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+            router.replace('/dashboard');
+            return true;
+        });
+        return () => sub.remove();
+    }, []);
 
     const { items: periods, current } = useMemo(() => buildPeriods(range, today), [range, today]);
     const [period, setPeriod] = useState(current);
@@ -109,7 +117,7 @@ export function ActivityScreen() {
     return (
         <View onTouchStart={() => dismissTip.current?.()} style={styles.screen}>
             <ScrollView
-                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE + 16, paddingTop: Math.max(insets.top, 16) }}
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE - 2, paddingTop: Math.max(insets.top, 16) }}
                 showsVerticalScrollIndicator={false}>
                 <View style={styles.content}>
                     <View style={styles.header}>
@@ -349,9 +357,9 @@ function FilterMenu({ range, onClose, onSelect }: { range: Range; onClose: () =>
                             key={o.key}
                             onPress={() => close(() => onSelect(o.key))}
                             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}>
-                            <IconifyIcon color="#141518" name={o.icon} size={22} />
+                            <IconifyIcon color="#141518" name={o.icon} size={19} />
                             <Text style={styles.menuText}>{o.label}</Text>
-                            {active ? <IconifyIcon color="#141518" name="lucide:check" size={18} /> : null}
+                            {active ? <IconifyIcon color="#141518" name="lucide:check" size={16} /> : null}
                         </Pressable>
                     );
                 })}
@@ -419,12 +427,12 @@ const styles = StyleSheet.create({
     appUnit: { color: '#8A8A8A', fontSize: 12 },
 
     menu: {
-        backgroundColor: 'rgba(255,255,255,0.93)', borderRadius: 26, minWidth: 224, overflow: 'hidden', paddingVertical: 10, position: 'absolute', right: 16,
+        backgroundColor: 'rgba(255,255,255,0.93)', borderRadius: 16, minWidth: 176, overflow: 'hidden', paddingVertical: 6, position: 'absolute', right: 16,
         boxShadow: '0 4px 18px rgba(20,22,26,0.10), 0 1px 4px rgba(20,22,26,0.05)',
         transformOrigin: 'top right',
         ...Platform.select({ web: { backdropFilter: 'blur(12px)' }, default: {} }),
     } as object,
-    menuItem: { alignItems: 'center', borderRadius: 16, flexDirection: 'row', gap: 18, height: 54, marginHorizontal: 6, paddingHorizontal: 16 },
+    menuItem: { alignItems: 'center', borderRadius: 10, flexDirection: 'row', gap: 12, height: 44, marginHorizontal: 6, paddingLeft: 12, paddingRight: 14 },
     menuItemPressed: { backgroundColor: 'rgba(20,21,24,0.04)' },
-    menuText: { color: '#141518', flex: 1, fontFamily: Fonts.sans, fontSize: 16, letterSpacing: -0.1 },
+    menuText: { color: '#141518', flex: 1, fontFamily: Fonts.sans, fontSize: 15, letterSpacing: -0.1 },
 });
