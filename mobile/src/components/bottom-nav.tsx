@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { RefObject, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -18,9 +18,11 @@ const TABS: { key: TabKey; label: string; icon?: `${string}:${string}` }[] = [
     { key: 'activity', label: 'Activity', icon: 'lucide:activity' },
 ];
 
-const INK = '#1A1A1A';
+const INK = '#111111';
+const MUTED = '#6E6E6E';
+const TAB_W = 64;
 const ICON = 22;
-const BAR_PADDING = 3;
+const BAR_PADDING = 4;
 export const BOTTOM_NAV_SPACE = 80;
 
 function TabIcon({ tabKey, icon, active }: { tabKey: TabKey; icon?: `${string}:${string}`; active: boolean }) {
@@ -28,7 +30,7 @@ function TabIcon({ tabKey, icon, active }: { tabKey: TabKey; icon?: `${string}:$
         return active ? (
             <Image contentFit="contain" source={require('@/assets/taskvyn.icon/black.svg')} style={styles.homeGlyph} />
         ) : (
-            <Image contentFit="contain" source={require('@/assets/images/nav-home.png')} style={styles.homeGlyph} tintColor={INK} />
+            <Image contentFit="contain" source={require('@/assets/images/nav-home.png')} style={styles.homeGlyph} tintColor={MUTED} />
         );
     }
     if (tabKey === 'create') {
@@ -38,41 +40,30 @@ function TabIcon({ tabKey, icon, active }: { tabKey: TabKey; icon?: `${string}:$
             </View>
         );
     }
-    return <IconifyIcon color={INK} name={icon!} size={ICON} />;
+    return <IconifyIcon color={active ? INK : MUTED} name={icon!} size={ICON} />;
 }
 
 /** Floating frosted pill navigation, modeled on the reference design. */
-export function BottomNav({ initial = 'home' }: { initial?: Exclude<TabKey, 'create'> }) {
+export function BottomNav({ initial = 'home', blurTarget }: { initial?: Exclude<TabKey, 'create'>; blurTarget?: RefObject<View | null> }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const [active, setActive] = useState<TabKey>(initial);
-    const [tabWidth, setTabWidth] = useState(0);
-    const slide = useRef(new Animated.Value(0)).current;
     const activeIndex = TABS.findIndex((tab) => tab.key === active);
-
-    useEffect(() => {
-        if (!tabWidth) return;
-        slide.setValue(activeIndex * tabWidth);
-    }, [activeIndex, slide, tabWidth]);
-
-    const onBarLayout = (event: LayoutChangeEvent) => {
-        const width = (event.nativeEvent.layout.width - BAR_PADDING * 2) / TABS.length;
-        if (!tabWidth) slide.setValue(activeIndex * width);
-        setTabWidth(width);
-    };
 
     return (
         <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) + 8 }]}>
-            <View accessibilityRole="tablist" onLayout={onBarLayout} style={styles.bar}>
-                <BlurView intensity={Platform.OS === 'ios' ? 40 : 28} style={StyleSheet.absoluteFill} tint="light" />
+            <View accessibilityRole="tablist" style={styles.bar}>
+                {/* Android blurs only content wrapped in the screen's BlurTargetView. */}
+                <BlurView
+                    blurMethod={Platform.OS === 'android' && blurTarget ? 'dimezisBlurView' : undefined}
+                    blurTarget={Platform.OS === 'android' ? blurTarget : undefined}
+                    intensity={Platform.OS === 'ios' ? 40 : 30}
+                    style={StyleSheet.absoluteFill}
+                    tint="light"
+                />
                 <View pointerEvents="none" style={styles.glassTint} />
-                <View pointerEvents="none" style={styles.glassSheen} />
-                {tabWidth ? (
-                    <Animated.View
-                        pointerEvents="none"
-                        style={[styles.indicator, { width: tabWidth, transform: [{ translateX: slide }] }]}
-                    />
-                ) : null}
+                {/* Fixed-width tabs keep the pill's inset identical on both ends. */}
+                <View pointerEvents="none" style={[styles.indicator, { transform: [{ translateX: activeIndex * TAB_W }] }]} />
                 {TABS.map((tab) => {
                     const selected = tab.key === active;
                     return (
@@ -102,6 +93,8 @@ export function BottomNav({ initial = 'home' }: { initial?: Exclude<TabKey, 'cre
                         </Pressable>
                     );
                 })}
+                {/* Border drawn as an overlay so it doesn't shift the tabs. */}
+                <View pointerEvents="none" style={styles.glassEdge} />
             </View>
         </View>
     );
@@ -111,56 +104,48 @@ const styles = StyleSheet.create({
     wrap: {
         alignItems: 'center',
         left: 0,
-        paddingHorizontal: 16,
         position: 'absolute',
         right: 0,
     },
     bar: {
         alignItems: 'center',
         backgroundColor: 'transparent',
-        borderColor: 'rgb(244, 244, 244)',
-        borderRadius: 28,
-        borderWidth: 1,
+        borderRadius: 32,
         flexDirection: 'row',
-        height: 56,
-        maxWidth: 420,
+        height: 60,
         overflow: 'hidden',
         padding: BAR_PADDING,
-        width: '100%',
-
+        ...Platform.select({
+            web: { backdropFilter: 'blur(20px) saturate(180%)', boxShadow: '0 6px 20px rgba(0,0,0,0.06)' } as object,
+            default: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.06, shadowRadius: 16 },
+        }),
     },
     tab: {
         alignItems: 'center',
         alignSelf: 'stretch',
-        borderRadius: 25,
-        flex: 1,
-        gap: 2,
+        borderRadius: 26,
+        gap: 3,
         justifyContent: 'center',
-        minWidth: 0,
+        width: TAB_W,
     },
     glassTint: {
-        bottom: 0,
-        left: 0,
-        position: 'absolute',
-        right: 0,
-        top: 0,
-        backgroundColor: Platform.OS === 'android' ? 'rgba(250,250,250,0.88)' : 'rgba(255,255,255,0.55)',
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: Platform.select({ ios: 'rgba(255,255,255,0.72)', android: 'rgba(255,255,255,0.72)', default: 'rgba(255,255,255,0.78)' }),
     },
-    glassSheen: {
-        backgroundColor: 'rgba(255,255,255,0.45)',
-        height: 1,
-        left: 18,
-        position: 'absolute',
-        right: 18,
-        top: 0,
+    glassEdge: {
+        ...StyleSheet.absoluteFillObject,
+        borderColor: 'rgba(0,0,0,0.06)',
+        borderRadius: 32,
+        borderWidth: 1,
     },
     indicator: {
-        backgroundColor: 'rgba(0,0,0,0.065)',
-        borderRadius: 25,
+        backgroundColor: 'rgba(0,0,0,0.075)',
+        borderRadius: 26,
         bottom: BAR_PADDING,
         left: BAR_PADDING,
         position: 'absolute',
         top: BAR_PADDING,
+        width: TAB_W,
     },
     iconBox: {
         alignItems: 'center',
@@ -175,22 +160,21 @@ const styles = StyleSheet.create({
     createIcon: {
         alignItems: 'center',
         backgroundColor: '#111111',
-        borderRadius: 12,
+        borderRadius: 7,
         height: ICON,
         justifyContent: 'center',
         width: ICON,
     },
     label: {
-        color: INK,
+        color: MUTED,
         fontFamily: Fonts.sans,
-        fontSize: 10,
-        paddingHorizontal: 4,
+        fontSize: 11,
         fontWeight: '500',
         letterSpacing: -0.1,
     },
     labelActive: {
-        color: '#111111',
-        fontWeight: '700',
+        color: INK,
+        fontWeight: '600',
     },
     pressed: {
         opacity: 0.6,

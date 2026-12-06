@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,7 @@ const APPS: { name: string; icon: Icon; tasks: number }[] = [
     { name: 'Slack', icon: 'logos:slack-icon', tasks: 141 },
     { name: 'Notion', icon: 'logos:notion-icon', tasks: 96 },
     { name: 'Google Calendar', icon: 'logos:google-calendar', tasks: 74 },
-    { name: 'Google Drive', icon: 'logos:google-drive-2020', tasks: 58 },
+    { name: 'Google Drive', icon: 'logos:google-drive', tasks: 58 },
     { name: 'GitHub', icon: 'logos:github-icon', tasks: 43 },
     { name: 'Figma', icon: 'logos:figma', tasks: 27 },
     { name: 'Discord', icon: 'logos:discord-icon', tasks: 21 },
@@ -71,6 +71,7 @@ function buildBars(range: Range, period: number) {
 export function ActivityScreen() {
     const { user } = useAuth();
     const insets = useSafeAreaInsets();
+    const blurTarget = useRef<View>(null);
     const today = useMemo(() => new Date(), []);
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [range, setRange] = useState<Range>('week');
@@ -116,6 +117,7 @@ export function ActivityScreen() {
 
     return (
         <View onTouchStart={() => dismissTip.current?.()} style={styles.screen}>
+            <BlurTargetView ref={blurTarget} style={styles.screen}>
             <ScrollView
                 contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE - 2, paddingTop: Math.max(insets.top, 16) }}
                 showsVerticalScrollIndicator={false}>
@@ -209,9 +211,10 @@ export function ActivityScreen() {
                     </View>
                 </View>
             </ScrollView>
+            </BlurTargetView>
 
             {filterOpen ? <FilterMenu onClose={() => setFilterOpen(false)} onSelect={setRange} range={range} /> : null}
-            <BottomNav initial="activity" />
+            <BottomNav blurTarget={blurTarget} initial="activity" />
         </View>
     );
 }
