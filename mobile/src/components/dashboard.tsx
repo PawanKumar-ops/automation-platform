@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentRef, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Platform,
     Pressable,
@@ -344,7 +344,7 @@ export function Dashboard() {
     const { user } = useAuth();
     const [avatarFailed, setAvatarFailed] = useState(false);
     const insets = useSafeAreaInsets();
-    const blurTarget = useRef<View>(null);
+    const blurTarget = useRef<ComponentRef<typeof View>>(null);
     const window = useWindowDimensions();
     // Static web rendering has no real window size; use a phone width until hydrated.
     const [hydrated, setHydrated] = useState(false);

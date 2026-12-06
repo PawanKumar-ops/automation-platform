@@ -1,5 +1,6 @@
 import logos from '@iconify-json/logos/icons.json';
 import lucide from '@iconify-json/lucide/icons.json';
+import ph from '@iconify-json/ph/icons.json';
 import simpleIcons from '@iconify-json/simple-icons/icons.json';
 import { SvgXml } from 'react-native-svg';
 
@@ -19,6 +20,7 @@ type IconCollection = {
 const collections: Record<string, IconCollection> = {
   logos: logos as IconCollection,
   lucide: lucide as IconCollection,
+  ph: ph as IconCollection,
   'simple-icons': simpleIcons as IconCollection,
 };
 

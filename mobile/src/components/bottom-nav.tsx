@@ -1,4 +1,4 @@
-import { RefObject, useState } from 'react';
+import { ComponentRef, RefObject, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -12,10 +12,10 @@ type TabKey = 'home' | 'workflows' | 'create' | 'explore' | 'activity';
 
 const TABS: { key: TabKey; label: string; icon?: `${string}:${string}` }[] = [
     { key: 'home', label: 'Home' },
-    { key: 'workflows', label: 'Workflows', icon: 'lucide:workflow' },
+    { key: 'workflows', label: 'Workflows', icon: 'ph:tree-structure' },
     { key: 'create', label: 'Create' },
-    { key: 'explore', label: 'Explore', icon: 'lucide:compass' },
-    { key: 'activity', label: 'Activity', icon: 'lucide:activity' },
+    { key: 'explore', label: 'Explore', icon: 'ph:compass' },
+    { key: 'activity', label: 'Activity', icon: 'ph:chart-bar' },
 ];
 
 const INK = '#111111';
@@ -36,15 +36,15 @@ function TabIcon({ tabKey, icon, active }: { tabKey: TabKey; icon?: `${string}:$
     if (tabKey === 'create') {
         return (
             <View style={styles.createIcon}>
-                <IconifyIcon color="#FFFFFF" name="lucide:plus" size={17} />
+                <IconifyIcon color="#FFFFFF" name="ph:plus-bold" size={14} />
             </View>
         );
     }
-    return <IconifyIcon color={active ? INK : MUTED} name={icon!} size={ICON} />;
+    return <IconifyIcon color={active ? INK : MUTED} name={active ? `${icon!}-fill` : icon!} size={ICON} />;
 }
 
 /** Floating frosted pill navigation, modeled on the reference design. */
-export function BottomNav({ initial = 'home', blurTarget }: { initial?: Exclude<TabKey, 'create'>; blurTarget?: RefObject<View | null> }) {
+export function BottomNav({ initial = 'home', blurTarget }: { initial?: Exclude<TabKey, 'create'>; blurTarget?: RefObject<ComponentRef<typeof View> | null> }) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const [active, setActive] = useState<TabKey>(initial);

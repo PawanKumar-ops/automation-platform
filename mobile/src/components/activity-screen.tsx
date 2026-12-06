@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -29,7 +29,7 @@ const APPS: { name: string; icon: Icon; tasks: number }[] = [
     { name: 'Slack', icon: 'logos:slack-icon', tasks: 141 },
     { name: 'Notion', icon: 'logos:notion-icon', tasks: 96 },
     { name: 'Google Calendar', icon: 'logos:google-calendar', tasks: 74 },
-    { name: 'Google Drive', icon: 'logos:google-drive', tasks: 58 },
+    { name: 'Google Drive', icon: 'logos:google-drive-2020', tasks: 58 },
     { name: 'GitHub', icon: 'logos:github-icon', tasks: 43 },
     { name: 'Figma', icon: 'logos:figma', tasks: 27 },
     { name: 'Discord', icon: 'logos:discord-icon', tasks: 21 },
@@ -71,7 +71,7 @@ function buildBars(range: Range, period: number) {
 export function ActivityScreen() {
     const { user } = useAuth();
     const insets = useSafeAreaInsets();
-    const blurTarget = useRef<View>(null);
+    const blurTarget = useRef<ComponentRef<typeof View>>(null);
     const today = useMemo(() => new Date(), []);
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [range, setRange] = useState<Range>('week');
@@ -93,7 +93,7 @@ export function ActivityScreen() {
     const dismissTip = useRef<(() => void) | null>(null);
 
     // Months scroll: centre the current month with a gentle animated settle so the row reads as scrollable.
-    const calRef = useRef<ScrollView>(null);
+    const calRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const calItems = useRef<{ x: number; width: number }[]>([]);
     const [calViewW, setCalViewW] = useState(0);
     const revealCurrent = () => {
