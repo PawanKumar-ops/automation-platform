@@ -12,6 +12,7 @@ import {
 } from '@/auth/auth-api';
 import { Image } from 'expo-image';
 import { IconifyIcon } from '@/components/iconify-icon';
+import type { StepIssue } from '@/components/automation/step-status';
 import { cached, invalidateCached, peekCached } from '@/auth/request-cache';
 import { useAuth } from '@/auth/auth-context';
 import * as SecureStore from 'expo-secure-store';
@@ -48,6 +49,8 @@ type Props = {
   role: 'trigger' | 'action';
   stepNumber: number;
   value: StepDraft;
+  /** Current problem with this step, shown at the top of the drawer. */
+  issue?: StepIssue;
   sources: MappingSource[];
   anim: Animated.Value;
   onChange: (draft: StepDraft, operationName?: string) => void;
@@ -57,7 +60,7 @@ type Props = {
 
 const PAGES = ['Event', 'Configure', 'Test'] as const;
 
-export function StepConfigDrawer({ app, role, stepNumber, value, sources, anim, onChange, onClose, onChangeApp }: Props) {
+export function StepConfigDrawer({ app, role, stepNumber, value, issue, sources, anim, onChange, onClose, onChangeApp }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [page, setPage] = useState(0);
@@ -253,6 +256,10 @@ export function StepConfigDrawer({ app, role, stepNumber, value, sources, anim, 
       </Animated.View> : null}
 
       {catalog ? <View style={styles.footer}>
+        {issue && page < 2 ? <View accessibilityLabel={`${issue.title}. ${issue.detail}`} accessibilityRole="alert" style={styles.issue}>
+          <View style={{ marginTop: 1.5 }}><IconifyIcon color={issue.level === 'error' ? '#E5484D' : '#E29A06'} name="lucide:circle-alert" size={14} /></View>
+          <Text style={[styles.issueText, issue.level === 'warning' && styles.issueTextWarn]}>{issue.detail}</Text>
+        </View> : null}
         <Pressable accessibilityRole="button" disabled={!canContinue} onPress={primary}
           style={({ pressed }) => [styles.primaryBtn, !canContinue && styles.primaryDisabled, pressed && canContinue && styles.pressed]}>
           <Text style={[styles.primaryText, !canContinue && styles.primaryTextDisabled]}>
@@ -1118,17 +1125,15 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
 
   const chips = useMemo(() => buildMappingChips(sources), [sources]);
 
-  const fieldType = field.type;
-
   return <View style={[styles.field, open && styles.fieldOpen]}>
     <Text style={styles.fieldLabel}>{field.label}{field.required ? <Text style={styles.required}> *</Text> : null}</Text>
     {field.helpText ? <Text style={styles.hint}>{field.helpText}</Text> : null}
 
-    {fieldType === 'boolean' ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: value === true }} onPress={() => onChange(!(value === true))} style={styles.toggleRow}>
+    {field.type === 'boolean' ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: value === true }} onPress={() => onChange(!(value === true))} style={styles.toggleRow}>
       <View style={[styles.toggle, value === true && styles.toggleOn]}><View style={[styles.knob, value === true && styles.knobOn]} /></View>
       <Text style={styles.selectText}>{value === true ? 'Yes' : 'No'}</Text>
     </Pressable> : <>
-      {fieldType === 'select' ? <>
+      {field.type === 'select' ? <>
         <Dropdown
           disabled={!choices && !field.dynamicOptions}
           leading={loadingChoices ? <ActivityIndicator color="#8A8B87" size="small" /> : undefined}
@@ -1152,22 +1157,20 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadChoices(true)}><Text style={styles.retry}>Retry</Text></Pressable>
         </View> : null}
       </> : null}
-      {fieldType === 'select' ? null : (
-        <TextInput
-          accessibilityLabel={field.label}
-          autoCapitalize="none"
-          autoCorrect={false}
-          multiline={fieldType === 'text' || fieldType === 'json'}
-          onBlur={() => setTimeout(() => setFocused(false), 150)}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          placeholder={field.placeholder ?? ''}
-          placeholderTextColor="#A4A6A0"
-          keyboardType={fieldType === 'number' ? 'numeric' : fieldType === 'email' ? 'email-address' : 'default'}
-          style={[styles.input, (fieldType === 'text' || fieldType === 'json') && styles.inputMultiline, focused && styles.inputFocused]}
-          value={text}
-        />
-      )}
+      {field.type === 'select' ? null : <TextInput
+        accessibilityLabel={field.label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        multiline={field.type === 'text' || field.type === 'json'}
+        onBlur={() => setTimeout(() => setFocused(false), 150)}
+        onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        placeholder={field.placeholder ?? (field.type === 'select' ? 'Or type a value' : '')}
+        placeholderTextColor="#A4A6A0"
+        keyboardType={field.type === 'number' ? 'numeric' : field.type === 'email' ? 'email-address' : 'default'}
+        style={[styles.input, (field.type === 'text' || field.type === 'json') && styles.inputMultiline, focused && styles.inputFocused]}
+        value={text}
+      />}
     </>}
 
     {focused && chips.length ? <VariableChips chips={chips} onInsert={(token) => onChange(`${text}${token}`)} /> : null}
@@ -1256,6 +1259,9 @@ const styles = StyleSheet.create({
   progressBarOn: { backgroundColor: '#141518' },
   progressBarCurrent: { width: 28 },
   hero: { alignItems: 'center', paddingTop: 6, paddingBottom: 2 },
+  issue: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 6, marginBottom: 8, paddingHorizontal: 8 },
+  issueText: { flexShrink: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '500', color: '#D93D42', letterSpacing: -0.1 },
+  issueTextWarn: { color: '#B87700' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   metaText: { fontSize: 11.5, fontWeight: '600', color: '#8A8B87', letterSpacing: 0.1 },
   metaDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: '#C4C5C1' },

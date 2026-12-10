@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { ComponentRef, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Platform,
     Pressable,
@@ -12,6 +12,7 @@ import {
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurTargetView } from 'expo-blur';
 
 import { AiMark } from '@/components/ai-mark';
 import { BOTTOM_NAV_SPACE, BottomNav } from '@/components/bottom-nav';
@@ -343,6 +344,7 @@ export function Dashboard() {
     const { user } = useAuth();
     const [avatarFailed, setAvatarFailed] = useState(false);
     const insets = useSafeAreaInsets();
+    const blurTarget = useRef<ComponentRef<typeof View>>(null);
     const window = useWindowDimensions();
     // Static web rendering has no real window size; use a phone width until hydrated.
     const [hydrated, setHydrated] = useState(false);
@@ -396,6 +398,7 @@ export function Dashboard() {
 
     return (
         <View style={styles.screen}>
+            <BlurTargetView ref={blurTarget} style={styles.screen}>
             <ScrollView
                 contentContainerStyle={[
                     styles.page,
@@ -589,7 +592,8 @@ export function Dashboard() {
                     </View>
                 </View>
             </ScrollView>
-            <BottomNav />
+            </BlurTargetView>
+            <BottomNav blurTarget={blurTarget} />
         </View>
     );
 }
