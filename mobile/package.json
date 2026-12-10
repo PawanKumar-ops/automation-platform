@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo/ui": "~58.0.26",
+    "@expo/ui": "~58.1.0",
     "@iconify-json/logos": "^1.2.18",
     "@iconify-json/lucide": "^1.2.150",
     "@iconify-json/ph": "^1.2.2",
