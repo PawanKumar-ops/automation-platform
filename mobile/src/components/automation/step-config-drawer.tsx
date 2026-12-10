@@ -7,7 +7,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
 import {
-  ApiError, ConnectedAccount, connectionsApi, FieldDefinition, IntegrationApp, integrationsApi, OperationDefinition,
+  ConnectedAccount, connectionsApi, FieldDefinition, IntegrationApp, integrationsApi, OperationDefinition,
   SheetColumn, SheetDrive, SheetSpreadsheet, SheetWorksheet,
 } from '@/auth/auth-api';
 import { Image } from 'expo-image';
@@ -314,35 +314,40 @@ function Dropdown({
   const id = useRef(`picker-${(pickerIds += 1)}`).current;
   const rows = Children.toArray(children).filter(isValidElement) as PickerEntry['rows'];
   const latest = useRef({
-    rows, onToggle, onSearchChange, onRetry, footer,
+    rows, onToggle, badge, searchable, searchQuery, onSearchChange, searchPlaceholder, loading, error, onRetry, emptyText, footer,
   });
-  latest.current = { rows, onToggle, onSearchChange, onRetry, footer };
+  useEffect(() => {
+    latest.current = {
+      rows, onToggle, badge, searchable, searchQuery, onSearchChange, searchPlaceholder, loading, error, onRetry, emptyText, footer,
+    };
+  });
   // Changes only when what the list shows changes, so updates never loop.
   const rowSignature = rows.map((row) => `${String(row.key)}:${row.props.label ?? ''}:${row.props.hint ?? ''}:${String((row.props as { selected?: boolean }).selected)}:${String((row.props as { disabled?: boolean }).disabled)}`).join('|');
   const signature = `${rowSignature}|${String(loading)}|${error ?? ''}|${searchQuery ?? ''}|${stateKey ?? ''}`;
 
   useEffect(() => {
     if (open) {
+      const snap = latest.current;
       setPicker({
         id,
         title: sheetTitle ?? placeholder,
-        badge,
-        rows: latest.current.rows,
+        badge: snap.badge,
+        rows: snap.rows,
         onClose: () => latest.current.onToggle(),
-        searchable,
-        searchQuery,
-        onSearchChange: latest.current.onSearchChange,
-        searchPlaceholder,
-        loading,
-        error,
-        onRetry: latest.current.onRetry,
-        emptyText,
-        footer: latest.current.footer,
+        searchable: snap.searchable,
+        searchQuery: snap.searchQuery,
+        onSearchChange: snap.onSearchChange,
+        searchPlaceholder: snap.searchPlaceholder,
+        loading: snap.loading,
+        error: snap.error,
+        onRetry: snap.onRetry,
+        emptyText: snap.emptyText,
+        footer: snap.footer,
       }, id);
     } else {
       setPicker(null, id);
     }
-  }, [open, signature, sheetTitle, placeholder, badge, searchable, searchPlaceholder, emptyText, id, setPicker]);
+  }, [open, signature, sheetTitle, placeholder, id, setPicker]);
   useEffect(() => () => setPicker(null, id), [id, setPicker]);
 
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={onToggle}
@@ -626,8 +631,18 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
   }, [connectionId, drivesCacheKey]);
 
   useEffect(() => {
-    if (connectionId) void loadDrives();
-  }, [connectionId, loadDrives]);
+    if (!connectionId || !drivesCacheKey) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      if (!alive) return;
+      setLoadingDrives(true); setDrivesError('');
+      cached(drivesCacheKey, () => integrationsApi.googleSheetsDrives(connectionId).then((r) => r.drives))
+        .then((list) => { if (alive) setDrives(list.length ? list : [{ id: 'my_drive', name: 'My Google Drive' }]); })
+        .catch((error: unknown) => { if (alive) setDrivesError(error instanceof Error ? error.message : 'Could not load drives.'); })
+        .finally(() => { if (alive) setLoadingDrives(false); });
+    }, 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [connectionId, drivesCacheKey]);
 
   // Spreadsheets state (with search + pagination)
   const [sheetSearch, setSheetSearch] = useState('');
@@ -644,33 +659,47 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
   const [loadingSheets, setLoadingSheets] = useState(false);
   const [loadingMoreSheets, setLoadingMoreSheets] = useState(false);
   const [sheetsError, setSheetsError] = useState('');
-  const latestSheetsKey = useRef(sheetsCacheKey);
-  latestSheetsKey.current = sheetsCacheKey;
 
   const loadSpreadsheets = useCallback(async (force = false) => {
     if (!connectionId || !sheetsCacheKey) return;
-    const reqKey = sheetsCacheKey;
     setLoadingSheets(true); setSheetsError('');
     try {
       const result = await cached(
-        reqKey,
+        sheetsCacheKey,
         () => integrationsApi.googleSheetsSpreadsheets(connectionId, { driveId, search: debouncedSearch || undefined, pageSize: 50 }),
         { force },
       );
-      if (latestSheetsKey.current !== reqKey) return;
       setSpreadsheets(result.spreadsheets);
       setNextPageToken(result.nextPageToken);
     } catch (error) {
-      if (latestSheetsKey.current !== reqKey) return;
       setSheetsError(error instanceof Error ? error.message : 'Could not load spreadsheets.');
     } finally {
-      if (latestSheetsKey.current === reqKey) setLoadingSheets(false);
+      setLoadingSheets(false);
     }
   }, [connectionId, driveId, debouncedSearch, sheetsCacheKey]);
 
   useEffect(() => {
-    if (connectionId) void loadSpreadsheets();
-  }, [connectionId, loadSpreadsheets]);
+    if (!connectionId || !sheetsCacheKey) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      if (!alive) return;
+      setLoadingSheets(true); setSheetsError('');
+      cached(
+        sheetsCacheKey,
+        () => integrationsApi.googleSheetsSpreadsheets(connectionId, { driveId, search: debouncedSearch || undefined, pageSize: 50 }),
+      )
+        .then((result) => {
+          if (!alive) return;
+          setSpreadsheets(result.spreadsheets);
+          setNextPageToken(result.nextPageToken);
+        })
+        .catch((error: unknown) => {
+          if (alive) setSheetsError(error instanceof Error ? error.message : 'Could not load spreadsheets.');
+        })
+        .finally(() => { if (alive) setLoadingSheets(false); });
+    }, 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [connectionId, driveId, debouncedSearch, sheetsCacheKey]);
 
   const loadMoreSpreadsheets = async () => {
     if (!connectionId || !nextPageToken || loadingMoreSheets) return;
@@ -700,36 +729,46 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
   const [worksheets, setWorksheets] = useState<SheetWorksheet[]>(cachedWorksheets ?? []);
   const [loadingWorksheets, setLoadingWorksheets] = useState(false);
   const [worksheetsError, setWorksheetsError] = useState('');
-  const latestWorksheetsKey = useRef(worksheetsCacheKey);
-  latestWorksheetsKey.current = worksheetsCacheKey;
 
   const loadWorksheets = useCallback(async (force = false) => {
     if (!connectionId || !spreadsheetId || !worksheetsCacheKey) {
       setWorksheets([]);
       return;
     }
-    const reqKey = worksheetsCacheKey;
     setLoadingWorksheets(true); setWorksheetsError('');
     try {
       const list = await cached(
-        reqKey,
+        worksheetsCacheKey,
         async () => (await integrationsApi.googleSheetsWorksheets(connectionId, spreadsheetId)).worksheets,
         { force },
       );
-      if (latestWorksheetsKey.current !== reqKey) return;
       setWorksheets(list);
     } catch (error) {
-      if (latestWorksheetsKey.current !== reqKey) return;
       setWorksheetsError(error instanceof Error ? error.message : 'Could not load worksheets.');
     } finally {
-      if (latestWorksheetsKey.current === reqKey) setLoadingWorksheets(false);
+      setLoadingWorksheets(false);
     }
   }, [connectionId, spreadsheetId, worksheetsCacheKey]);
 
   useEffect(() => {
-    if (spreadsheetId) void loadWorksheets();
-    else { setWorksheets([]); setWorksheetsError(''); }
-  }, [spreadsheetId, loadWorksheets]);
+    let alive = true;
+    const timer = setTimeout(() => {
+      if (!alive) return;
+      if (!connectionId || !spreadsheetId || !worksheetsCacheKey) {
+        setWorksheets([]); setWorksheetsError('');
+        return;
+      }
+      setLoadingWorksheets(true); setWorksheetsError('');
+      cached(
+        worksheetsCacheKey,
+        async () => (await integrationsApi.googleSheetsWorksheets(connectionId, spreadsheetId)).worksheets,
+      )
+        .then((list) => { if (alive) setWorksheets(list); })
+        .catch((error: unknown) => { if (alive) setWorksheetsError(error instanceof Error ? error.message : 'Could not load worksheets.'); })
+        .finally(() => { if (alive) setLoadingWorksheets(false); });
+    }, 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [connectionId, spreadsheetId, worksheetsCacheKey]);
 
   // Dynamic column headers state
   const headersCacheKey = connectionId && spreadsheetId && sheetName ? `sheets:headers:${connectionId}:${spreadsheetId}:${sheetName}` : null;
@@ -737,36 +776,46 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
   const [columns, setColumns] = useState<SheetColumn[]>(cachedColumns ?? []);
   const [loadingHeaders, setLoadingHeaders] = useState(false);
   const [headersError, setHeadersError] = useState('');
-  const latestHeadersKey = useRef(headersCacheKey);
-  latestHeadersKey.current = headersCacheKey;
 
   const loadHeaders = useCallback(async (force = false) => {
     if (!connectionId || !spreadsheetId || !sheetName || !headersCacheKey) {
       setColumns([]);
       return;
     }
-    const reqKey = headersCacheKey;
     setLoadingHeaders(true); setHeadersError('');
     try {
       const cols = await cached(
-        reqKey,
+        headersCacheKey,
         async () => (await integrationsApi.googleSheetsHeaders(connectionId, spreadsheetId, sheetName)).columns,
         { force },
       );
-      if (latestHeadersKey.current !== reqKey) return;
       setColumns(cols);
     } catch (error) {
-      if (latestHeadersKey.current !== reqKey) return;
       setHeadersError(error instanceof Error ? error.message : 'Could not load worksheet columns.');
     } finally {
-      if (latestHeadersKey.current === reqKey) setLoadingHeaders(false);
+      setLoadingHeaders(false);
     }
   }, [connectionId, spreadsheetId, sheetName, headersCacheKey]);
 
   useEffect(() => {
-    if (spreadsheetId && sheetName) void loadHeaders();
-    else { setColumns([]); setHeadersError(''); }
-  }, [spreadsheetId, sheetName, loadHeaders]);
+    let alive = true;
+    const timer = setTimeout(() => {
+      if (!alive) return;
+      if (!connectionId || !spreadsheetId || !sheetName || !headersCacheKey) {
+        setColumns([]); setHeadersError('');
+        return;
+      }
+      setLoadingHeaders(true); setHeadersError('');
+      cached(
+        headersCacheKey,
+        async () => (await integrationsApi.googleSheetsHeaders(connectionId, spreadsheetId, sheetName)).columns,
+      )
+        .then((cols) => { if (alive) setColumns(cols); })
+        .catch((error: unknown) => { if (alive) setHeadersError(error instanceof Error ? error.message : 'Could not load worksheet columns.'); })
+        .finally(() => { if (alive) setLoadingHeaders(false); });
+    }, 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [connectionId, spreadsheetId, sheetName, headersCacheKey]);
 
   const [infoTip, setInfoTip] = useState<'drive' | 'worksheet' | 'timezone' | null>(null);
   const [activeCol, setActiveCol] = useState<string | null>(null);
@@ -1165,7 +1214,7 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
         onBlur={() => setTimeout(() => setFocused(false), 150)}
         onChangeText={onChange}
         onFocus={() => setFocused(true)}
-        placeholder={field.placeholder ?? (field.type === 'select' ? 'Or type a value' : '')}
+        placeholder={field.placeholder ?? ''}
         placeholderTextColor="#A4A6A0"
         keyboardType={field.type === 'number' ? 'numeric' : field.type === 'email' ? 'email-address' : 'default'}
         style={[styles.input, (field.type === 'text' || field.type === 'json') && styles.inputMultiline, focused && styles.inputFocused]}
