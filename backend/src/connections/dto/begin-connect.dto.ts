@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsOptional, IsString, Matches } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsMongoId, IsOptional, IsString, Matches } from 'class-validator';
 
 export class BeginConnectDto {
   /** App keys to authorize; their scopes are requested together. */
@@ -8,4 +8,9 @@ export class BeginConnectDto {
   @IsString({ each: true })
   @Matches(/^[a-z0-9_-]{1,64}$/, { each: true })
   apps?: string[];
+
+  /** Optional existing connection to reauthorize with its account email pre-selected. */
+  @IsOptional()
+  @IsMongoId()
+  connectionId?: string;
 }

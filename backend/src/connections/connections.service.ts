@@ -50,7 +50,7 @@ export class ConnectionsService {
   ) {}
 
   /** Starts OAuth for one provider, requesting the scopes of the selected apps. */
-  async beginConnect(userId: string, providerId: string, requestedApps?: string[]) {
+  async beginConnect(userId: string, providerId: string, requestedApps?: string[], connectionId?: string) {
     const provider = this.providers.get(providerId);
     const apps = requestedApps?.length
       ? [...new Set(requestedApps)]
@@ -62,9 +62,17 @@ export class ConnectionsService {
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'Unknown app');
     }
+    let loginHint: string | undefined;
+    if (connectionId) {
+      const existing = await this.findOwned(userId, connectionId);
+      if (!this.providers.storedIds(provider.id).includes(existing.provider)) {
+        throw new BadRequestException('Selected account belongs to a different service');
+      }
+      loginHint = existing.accountEmail;
+    }
     const callbackUrl = this.mobileRedirectUri();
     const state = randomBytes(32).toString('hex');
-    const authorizationUrl = provider.createAuthorizationUrl(state, scopes);
+    const authorizationUrl = provider.createAuthorizationUrl(state, scopes, loginHint ? { loginHint } : undefined);
     const expiresAt = new Date(Date.now() + OAUTH_STATE_TTL_MS);
     await this.states.create({
       stateHash: hashState(state),

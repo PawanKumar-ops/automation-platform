@@ -23,7 +23,7 @@ export class ConnectionsController {
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   beginConnect(@CurrentUser() user: AuthenticatedRequestUser, @Param('provider') provider: string, @Body() body: BeginConnectDto) {
-    return this.connections.beginConnect(user.userId, PROVIDER_PARAM.test(provider) ? provider : '', body?.apps);
+    return this.connections.beginConnect(user.userId, PROVIDER_PARAM.test(provider) ? provider : '', body?.apps, body?.connectionId);
   }
 
   /** OAuth redirect target. Also serves the legacy `/connections/gmail/callback` URL. */

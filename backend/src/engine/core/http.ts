@@ -59,11 +59,20 @@ export async function authorizedRequest<T>(auth: AuthContext, url: string, reque
 }
 
 async function toIntegrationError(response: Response, host: string) {
-  const message = await providerMessage(response);
+  const { message, reasons } = await providerErrorInfo(response);
   const text = `${host} responded ${response.status}${message ? `: ${message}` : ''}`;
   if (response.status === 401) return new AuthRequiredError(text);
-  if (response.status === 403 && /insufficient|scope|permission/i.test(message)) return new AuthRequiredError(text);
-  if (response.status === 429 || (response.status === 403 && /rate|quota/i.test(message))) {
+  if (
+    response.status === 403
+    && (reasons.some((reason) => /insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason))
+      || /insufficient\s+(permission|authentication\s+scopes)/i.test(message))
+  ) {
+    return new AuthRequiredError(text);
+  }
+  if (
+    response.status === 429
+    || (response.status === 403 && /rate|quota|userRateLimitExceeded|rateLimitExceeded/i.test(`${message} ${reasons.join(' ')}`))
+  ) {
     const retryAfter = Number(response.headers.get('retry-after'));
     return new RateLimitError(text, Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined);
   }
@@ -71,12 +80,28 @@ async function toIntegrationError(response: Response, host: string) {
   return new PermanentIntegrationError(text);
 }
 
-async function providerMessage(response: Response): Promise<string> {
+interface GoogleErrorBody {
+  error?: {
+    message?: string;
+    errors?: { reason?: string }[];
+    details?: { reason?: string }[];
+  } | string;
+  error_description?: string;
+  message?: string;
+}
+
+async function providerErrorInfo(response: Response): Promise<{ message: string; reasons: string[] }> {
   try {
-    const body = (await response.json()) as { error?: { message?: string } | string; error_description?: string; message?: string };
+    const body = (await response.json()) as GoogleErrorBody;
     const message = typeof body.error === 'object' ? body.error?.message : body.error_description ?? body.message ?? body.error;
-    return typeof message === 'string' ? message.slice(0, 500) : '';
+    const reasons = typeof body.error === 'object'
+      ? [
+        ...(body.error?.errors ?? []).map((item) => item.reason ?? ''),
+        ...(body.error?.details ?? []).map((item) => item.reason ?? ''),
+      ].filter(Boolean)
+      : [];
+    return { message: typeof message === 'string' ? message.slice(0, 500) : '', reasons };
   } catch {
-    return '';
+    return { message: '', reasons: [] };
   }
 }

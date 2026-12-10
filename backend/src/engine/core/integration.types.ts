@@ -20,6 +20,8 @@ export type FieldType =
 export interface FieldOption {
   label: string;
   value: string;
+  hint?: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface FieldDefinition {
@@ -27,6 +29,7 @@ export interface FieldDefinition {
   label: string;
   type: FieldType;
   required?: boolean;
+  hidden?: boolean;
   helpText?: string;
   placeholder?: string;
   default?: unknown;
