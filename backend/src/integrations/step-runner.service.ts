@@ -57,6 +57,12 @@ export class StepRunner {
     return (await loader({ auth, input, logger: this.stepLogger(app.key, loaderKey) })).slice(0, 500);
   }
 
+  /** Resolves an authenticated context for an interactive app lookup, enforcing ownership and scopes. */
+  async getAppAuth(userId: string, appKey: string, connectionId?: string | null): Promise<AuthContext> {
+    const app = this.registry.getApp(appKey);
+    return this.authFor(userId, app, connectionId);
+  }
+
   private stepLogger(app: string, operation: string): StepLogger {
     return {
       log: (message) => this.logger.log(`[${app}.${operation}] ${message}`),

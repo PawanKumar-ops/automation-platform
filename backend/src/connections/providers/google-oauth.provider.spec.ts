@@ -27,6 +27,14 @@ describe('GoogleOAuthProvider', () => {
     }));
   });
 
+  it('passes login_hint when reauthorizing an existing connection', () => {
+    const createUrl = jest.spyOn(OAuth2Client.prototype, 'generateAuthUrl').mockReturnValue('https://accounts.google.test/oauth');
+    provider.createAuthorizationUrl('state-fixture', ['https://www.googleapis.com/auth/drive'], { loginHint: 'ada@example.com' });
+    expect(createUrl).toHaveBeenCalledWith(expect.objectContaining({
+      login_hint: 'ada@example.com',
+    }));
+  });
+
   it('falls back to the legacy Gmail client settings', () => {
     const legacy = new GoogleOAuthProvider({
       get: jest.fn((key: string) => ({

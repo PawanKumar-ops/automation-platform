@@ -85,7 +85,7 @@ async function rotateTokens(): Promise<boolean> {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError'; }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); this.name = 'ApiError'; }
 }
 
 export async function api<T>(path: string, options: RequestInit = {}, authenticated = false): Promise<T> {
@@ -106,7 +106,8 @@ export async function api<T>(path: string, options: RequestInit = {}, authentica
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof body.message === 'string' ? body.message : Array.isArray(body.message) ? body.message.join('\n') : 'Request failed. Please try again.';
-    throw new ApiError(message, response.status);
+    const code = typeof body.code === 'string' ? body.code : undefined;
+    throw new ApiError(message, response.status, code);
   }
   return body as T;
 }
@@ -152,8 +153,8 @@ export type ConnectedAccount = {
 
 export const connectionsApi = {
   /** Starts OAuth for a provider, requesting permissions for the given apps. */
-  beginConnect: (provider: string, apps: string[]) => api<{ authorizationUrl: string; callbackUrl: string; expiresAt: string }>(
-    `/connections/${encodeURIComponent(provider)}/connect`, { method: 'POST', body: JSON.stringify({ apps }) }, true,
+  beginConnect: (provider: string, apps: string[], connectionId?: string) => api<{ authorizationUrl: string; callbackUrl: string; expiresAt: string }>(
+    `/connections/${encodeURIComponent(provider)}/connect`, { method: 'POST', body: JSON.stringify({ apps, ...(connectionId ? { connectionId } : {}) }) }, true,
   ),
   beginGmailConnect: () => connectionsApi.beginConnect('google', ['gmail']),
   list: (filter: { provider?: string; app?: string } = {}) => {
@@ -169,8 +170,8 @@ export const connectionsApi = {
 
 export type FieldType = 'string' | 'text' | 'email' | 'number' | 'boolean' | 'datetime' | 'select' | 'string[]' | 'json';
 export type FieldDefinition = {
-  key: string; label: string; type: FieldType; required?: boolean; helpText?: string; placeholder?: string;
-  default?: unknown; options?: { label: string; value: string }[]; dynamicOptions?: string;
+  key: string; label: string; type: FieldType; required?: boolean; hidden?: boolean; helpText?: string; placeholder?: string;
+  default?: unknown; options?: { label: string; value: string; hint?: string; meta?: Record<string, unknown> }[]; dynamicOptions?: string;
 };
 export type OperationDefinition = {
   key: string; name: string; description: string; inputFields: FieldDefinition[]; sample: Record<string, unknown>; type?: 'polling' | 'webhook';
@@ -181,6 +182,11 @@ export type IntegrationApp = {
   triggers: OperationDefinition[]; actions: OperationDefinition[];
 };
 
+export type SheetDrive = { id: string; name: string };
+export type SheetSpreadsheet = { id: string; name: string };
+export type SheetWorksheet = { name: string; sheetId: number };
+export type SheetColumn = { key: string; name: string; index: number; columnLetter: string; emptyHeader: boolean };
+
 let catalogCache: Promise<IntegrationApp[]> | null = null;
 
 export const integrationsApi = {
@@ -190,7 +196,21 @@ export const integrationsApi = {
     return catalogCache;
   },
   options: (app: string, loader: string, connectionId: string | undefined, input: Record<string, unknown>) =>
-    api<{ label: string; value: string }[]>(`/integrations/${app}/options/${loader}`, { method: 'POST', body: JSON.stringify({ connectionId, input }) }, true),
+    api<{ label: string; value: string; hint?: string; meta?: Record<string, unknown> }[]>(`/integrations/${app}/options/${loader}`, { method: 'POST', body: JSON.stringify({ connectionId, input }) }, true),
+  googleSheetsDrives: (connectionId: string | undefined) =>
+    api<{ drives: SheetDrive[] }>('/integrations/google_sheets/drives', { method: 'POST', body: JSON.stringify({ connectionId, input: {} }) }, true),
+  googleSheetsSpreadsheets: (connectionId: string | undefined, input: { driveId?: string; pageToken?: string; search?: string; pageSize?: number }) =>
+    api<{ spreadsheets: SheetSpreadsheet[]; nextPageToken?: string }>(
+      '/integrations/google_sheets/spreadsheets', { method: 'POST', body: JSON.stringify({ connectionId, input }) }, true,
+    ),
+  googleSheetsWorksheets: (connectionId: string | undefined, spreadsheetId: string) =>
+    api<{ spreadsheetId: string; spreadsheetName: string; timeZone: string; worksheets: SheetWorksheet[] }>(
+      '/integrations/google_sheets/worksheets', { method: 'POST', body: JSON.stringify({ connectionId, input: { spreadsheetId } }) }, true,
+    ),
+  googleSheetsHeaders: (connectionId: string | undefined, spreadsheetId: string, sheetName: string) =>
+    api<{ headers: string[]; columns: SheetColumn[]; isEmpty: boolean }>(
+      '/integrations/google_sheets/headers', { method: 'POST', body: JSON.stringify({ connectionId, input: { spreadsheetId, sheetName } }) }, true,
+    ),
   testTrigger: (app: string, trigger: string, connectionId: string | undefined, input: Record<string, unknown>) =>
     api<{ items: { id: string; data: Record<string, unknown> }[]; usedSample: boolean; sample: Record<string, unknown> }>(
       `/integrations/${app}/triggers/${trigger}/test`, { method: 'POST', body: JSON.stringify({ connectionId, input }) }, true),

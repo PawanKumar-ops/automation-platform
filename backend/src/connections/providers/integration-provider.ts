@@ -24,7 +24,7 @@ export interface OAuthProvider {
   readonly aliases?: readonly string[];
   /** Scopes always requested (identity). */
   readonly identityScopes: readonly string[];
-  createAuthorizationUrl(state: string, scopes: string[]): string;
+  createAuthorizationUrl(state: string, scopes: string[], options?: { loginHint?: string }): string;
   exchangeCode(code: string): Promise<ProviderTokens>;
   getAccount(accessToken: string): Promise<ProviderAccount>;
   refreshAccessToken(refreshToken: string): Promise<ProviderTokens>;

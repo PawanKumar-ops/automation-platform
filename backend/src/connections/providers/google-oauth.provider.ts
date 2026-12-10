@@ -23,13 +23,14 @@ export class GoogleOAuthProvider implements OAuthProvider {
 
   constructor(private readonly config: ConfigService) {}
 
-  createAuthorizationUrl(state: string, scopes: string[]): string {
+  createAuthorizationUrl(state: string, scopes: string[], options?: { loginHint?: string }): string {
     return this.client().generateAuthUrl({
       access_type: 'offline',
       include_granted_scopes: true,
       prompt: 'consent select_account',
       scope: [...new Set([...IDENTITY_SCOPES, ...scopes])],
       state,
+      ...(options?.loginHint ? { login_hint: options.loginHint } : {}),
     });
   }
 

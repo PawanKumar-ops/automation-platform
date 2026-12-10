@@ -43,10 +43,18 @@ function connection(overrides: Record<string, unknown> = {}) {
 }
 
 const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly';
-const registry = new AppRegistry([{
-  key: 'gmail', name: 'Gmail', description: '', icon: '', category: '', triggers: [], actions: [],
-  auth: { type: 'oauth2', provider: 'google', scopes: [GMAIL_READ] },
-}]);
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+const registry = new AppRegistry([
+  {
+    key: 'gmail', name: 'Gmail', description: '', icon: '', category: '', triggers: [], actions: [],
+    auth: { type: 'oauth2', provider: 'google', scopes: [GMAIL_READ] },
+  },
+  {
+    key: 'google_sheets', name: 'Google Sheets', description: '', icon: '', category: '', triggers: [], actions: [],
+    auth: { type: 'oauth2', provider: 'google', scopes: [DRIVE_SCOPE, SHEETS_SCOPE] },
+  },
+]);
 
 function createHarness() {
   const stateRecord = { userId: new Types.ObjectId(USER_ID), apps: ['gmail'] };
@@ -111,7 +119,36 @@ describe('ConnectionsService', () => {
     expect(state.stateHash).toMatch(/^[a-f\d]{64}$/);
     expect(state.stateHash).not.toBe(STATE);
     expect(state.expiresAt.getTime()).toBeGreaterThan(Date.now());
-    expect(provider.createAuthorizationUrl).toHaveBeenCalledWith(expect.stringMatching(/^[a-f\d]{64}$/), [GMAIL_READ]);
+    expect(provider.createAuthorizationUrl).toHaveBeenCalledWith(expect.stringMatching(/^[a-f\d]{64}$/), [GMAIL_READ], undefined);
+  });
+
+  it('requests both Drive and Sheets scopes for google_sheets and supports reauthorization loginHint', async () => {
+    const { service, connectionModel, provider } = createHarness();
+    connectionModel.findOne.mockImplementationOnce(() => query(connection({ accountEmail: 'sheets@example.test', grantedScopes: [SHEETS_SCOPE] })));
+    await service.beginConnect(USER_ID, 'google', ['google_sheets'], CONNECTION_ID);
+    expect(provider.createAuthorizationUrl).toHaveBeenCalledWith(
+      expect.stringMatching(/^[a-f\d]{64}$/),
+      [DRIVE_SCOPE, SHEETS_SCOPE],
+      { loginHint: 'sheets@example.test' },
+    );
+  });
+
+  it('rejects connections missing Drive scope for google_sheets while keeping Gmail authorized', async () => {
+    const { service, connectionModel } = createHarness();
+    connectionModel.findOne.mockImplementationOnce(() => query(connection({
+      provider: 'google',
+      grantedScopes: ['openid', 'email', 'profile', GMAIL_READ, SHEETS_SCOPE],
+    })));
+    const safe = await service.get(USER_ID, CONNECTION_ID);
+    expect(safe.authorizedApps).toEqual(['gmail']);
+    expect(safe.authorizedApps).not.toContain('google_sheets');
+
+    connectionModel.findOne.mockImplementationOnce(() => query(connection({
+      provider: 'google',
+      grantedScopes: ['openid', 'email', 'profile', GMAIL_READ, SHEETS_SCOPE],
+    })));
+    await expect(service.createAuthContext(USER_ID, CONNECTION_ID, 'google', [DRIVE_SCOPE, SHEETS_SCOPE]))
+      .rejects.toThrow('has not granted the permissions this app needs');
   });
 
   it('rejects invalid, expired, or replayed state without exchanging a code', async () => {
