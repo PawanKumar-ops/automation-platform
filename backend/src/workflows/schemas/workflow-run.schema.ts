@@ -1,9 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { WorkflowStep, WorkflowStepSchema } from './workflow.schema';
+import { ActionExecutionLease, ActionExecutionLeaseSchema } from './action-execution.schema';
 
-export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
-export type StepStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'blocked';
+export type StepStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
 
 @Schema({ _id: false, versionKey: false })
 export class RunStep {
@@ -16,7 +17,7 @@ export class RunStep {
   @Prop({ required: true })
   operation!: string;
 
-  @Prop({ required: true, enum: ['pending', 'running', 'succeeded', 'failed', 'skipped'], default: 'pending' })
+  @Prop({ required: true, enum: ['pending', 'running', 'succeeded', 'failed', 'skipped', 'blocked'], default: 'pending' })
   status!: StepStatus;
 
   @Prop({ default: 0 })
@@ -69,7 +70,7 @@ export class WorkflowRun {
   @Prop({ type: [RunStepSchema], default: [] })
   steps!: RunStep[];
 
-  @Prop({ required: true, enum: ['queued', 'running', 'succeeded', 'failed'], default: 'queued', index: true })
+  @Prop({ required: true, enum: ['queued', 'running', 'succeeded', 'failed', 'blocked'], default: 'queued', index: true })
   status!: RunStatus;
 
   @Prop({ default: false })
@@ -83,6 +84,15 @@ export class WorkflowRun {
 
   @Prop()
   finishedAt?: Date;
+
+  /** Number of times recovery has been attempted for this run. Bounded by MAX_RECOVERY_ATTEMPTS. */
+  @Prop({ default: 0 })
+  recoveryAttempts!: number;
+
+  /** Atomic claim for recovery scheduling: owner/token + expiry. Prevents competing workers
+   * from enqueueing duplicate recovery jobs for the same run. */
+  @Prop({ type: ActionExecutionLeaseSchema })
+  recoveryClaim?: ActionExecutionLease;
 }
 
 export const WorkflowRunSchema = SchemaFactory.createForClass(WorkflowRun);
@@ -92,5 +102,7 @@ WorkflowRunSchema.index({ userId: 1, workflowId: 1, createdAt: -1 }, { name: 'us
 WorkflowRunSchema.index({ userId: 1, createdAt: -1 }, { name: 'user_recent' });
 // Lets every poll find runs that were saved but never enqueued without a collection scan.
 WorkflowRunSchema.index({ workflowId: 1, status: 1, createdAt: 1 }, { name: 'workflow_status_created' });
+// Lets recovery find stuck running runs without a collection scan.
+WorkflowRunSchema.index({ status: 1, updatedAt: 1 }, { name: 'workflow_status_updated' });
 // Run history retention (default 30 days). Change and re-create the index to adjust.
 WorkflowRunSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 3600, name: 'run_retention' });

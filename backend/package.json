@@ -14,6 +14,8 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "migrate:connections": "node --env-file=.env -r ts-node/register scripts/migrate-connections.ts",
+    "migrate:action-indexes": "node --env-file=.env -r ts-node/register scripts/migrate-action-claim-indexes.ts",
+    "verify:action-indexes": "node --env-file=.env -r ts-node/register scripts/migrate-action-claim-indexes.ts --verify-only",
     "rotate:connection-keys": "node --env-file=.env -r ts-node/register scripts/rotate-connection-keys.ts",
     "lint": "oxlint --type-aware src/ test/",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",

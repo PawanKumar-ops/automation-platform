@@ -57,6 +57,10 @@ export class TriggerState {
   /** Lease preventing two workers from polling the same workflow at once. */
   @Prop()
   pollLockUntil?: Date;
+
+  /** Ownership token bound to the lease; release/renewal require a matching token. */
+  @Prop()
+  pollLockOwner?: string;
 }
 export const TriggerStateSchema = SchemaFactory.createForClass(TriggerState);
 

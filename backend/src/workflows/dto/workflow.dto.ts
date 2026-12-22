@@ -89,8 +89,8 @@ export class UpdateWorkflowDto {
 /** Filters for the cross-workflow run history (like Zapier's Zap history). */
 export class RunHistoryDto {
   @IsOptional()
-  @IsIn(['succeeded', 'failed', 'running'])
-  status?: 'succeeded' | 'failed' | 'running';
+  @IsIn(['succeeded', 'failed', 'running', 'blocked'])
+  status?: 'succeeded' | 'failed' | 'running' | 'blocked';
 
   @IsOptional()
   @IsMongoId()
