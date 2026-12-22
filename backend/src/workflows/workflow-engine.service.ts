@@ -351,6 +351,12 @@ export class WorkflowEngine {
             [`${path}.finishedAt`]: new Date(),
           },
         }).exec();
+        // Nothing reached the provider, so once retries are exhausted the run must
+        // end as failed instead of staying 'running' forever.
+        if (attemptsMade + 1 >= maxAttempts) {
+          await this.failRun(run, index, step, errorMessage(checkpointError));
+          return;
+        }
         throw checkpointError;
       }
       if (!claimed) {
@@ -453,7 +459,7 @@ export class WorkflowEngine {
           { $set: { idempotencyKey: `${runId}:${stepId}`, provider: step.app, operation: step.operation } },
           { $set: { reconcile: { $ifNull: ['$reconcile', { status: 'not_required' }] } } },
         ],
-        { upsert: true, new: true, returnDocument: 'after' },
+        { upsert: true, new: true, returnDocument: 'after', updatePipeline: true },
       ).exec();
 
       if (!claimed || claimed.lease?.owner !== claimToken) {
@@ -545,7 +551,7 @@ export class WorkflowEngine {
             },
           },
         ],
-        { upsert: true, new: true },
+        { upsert: true, new: true, updatePipeline: true },
       ).exec();
     } catch (error) {
       this.logger.error(`ActionExecution success instrumentation failed for run ${runId} step ${stepId}: ${errorMessage(error)}`);
@@ -605,7 +611,7 @@ export class WorkflowEngine {
             },
           },
         ],
-        { upsert: true, new: true },
+        { upsert: true, new: true, updatePipeline: true },
       ).exec();
     } catch (error) {
       this.logger.error(`ActionExecution error instrumentation failed for run ${runId} step ${stepId}: ${errorMessage(error)}`);

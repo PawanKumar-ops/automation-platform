@@ -85,6 +85,26 @@ describe('WorkflowEngine.executeRun', () => {
     expect(update.$set).toBeDefined();
   });
 
+  it('sends every pipeline update with updatePipeline enabled (Mongoose 9 rejects them otherwise)', async () => {
+    const { engine, runner, actionExecutions } = harness();
+    runner.runAction.mockResolvedValueOnce({ input: {}, output: { id: 'MSG1' } }).mockRejectedValueOnce(new TransientIntegrationError('503'));
+    await expect(engine.executeRun(RUN_ID.toString(), 0, 5)).rejects.toThrow('503');
+    const pipelineCalls = (actionExecutions.findOneAndUpdate.mock.calls as unknown[][]).filter((call) => Array.isArray(call[1]));
+    expect(pipelineCalls.length).toBeGreaterThanOrEqual(3);
+    for (const call of pipelineCalls) expect(call[2]).toMatchObject({ updatePipeline: true });
+  });
+
+  it('retries a failed claim write, then fails the run instead of leaving it running', async () => {
+    const { engine, runner, runs, actionExecutions } = harness();
+    const exec = (error: Error) => ({ exec: jest.fn().mockRejectedValue(error) });
+    actionExecutions.findOneAndUpdate.mockImplementation((() => exec(new Error('db down'))) as never);
+    await expect(engine.executeRun(RUN_ID.toString(), 0, 5)).rejects.toThrow('db down');
+    runs.updateOne.mockClear();
+    await expect(engine.executeRun(RUN_ID.toString(), 4, 5)).resolves.toBeUndefined();
+    expect(runner.runAction).not.toHaveBeenCalled();
+    expect(runs.updateOne.mock.calls.at(-1)?.[1]).toMatchObject({ $set: { status: 'failed' } });
+  });
+
   it('suppresses a duplicate trigger run without enqueueing another job', async () => {
     const duplicate = Object.assign(new Error('duplicate'), { code: 11000 });
     const queue = { add: jest.fn() };
