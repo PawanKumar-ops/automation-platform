@@ -385,7 +385,8 @@ export const sheetsApp: AppDefinition = {
           key: 'useSpreadsheetTimezone',
           label: 'Use Timezone set up on the spreadsheet to format date values?',
           type: 'boolean',
-          default: false,
+          default: true,
+          hidden: true,
           helpText: 'Format date/time values using the timezone configured on this spreadsheet.',
         },
         {
@@ -410,7 +411,8 @@ export const sheetsApp: AppDefinition = {
       },
       async run(context) {
         const id = extractGoogleId(context.input.spreadsheetId, 'Spreadsheet');
-        const useTimezone = context.input.useSpreadsheetTimezone === true;
+        // On unless a workflow explicitly opted out before the option was hidden.
+        const useTimezone = context.input.useSpreadsheetTimezone !== false;
         const [metadata, row] = await Promise.all([
           useTimezone ? readSpreadsheetMetadata(context.auth, id) : Promise.resolve(undefined),
           useTimezone ? Promise.resolve(undefined) : toRow(context),

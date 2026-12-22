@@ -217,7 +217,7 @@ export function StepConfigDrawer({ app, role, stepNumber, value, issue, sources,
                     connectionId,
                     input: {
                       driveId: 'my_drive',
-                      useSpreadsheetTimezone: value.input.useSpreadsheetTimezone === true,
+                      useSpreadsheetTimezone: true,
                       values: {},
                     },
                   });
@@ -621,7 +621,6 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
   const spreadsheetId = typeof input.spreadsheetId === 'string' && input.spreadsheetId ? input.spreadsheetId : undefined;
   const spreadsheetName = typeof input.spreadsheetName === 'string' && input.spreadsheetName ? input.spreadsheetName : undefined;
   const sheetName = typeof input.sheetName === 'string' && input.sheetName ? input.sheetName : undefined;
-  const useSpreadsheetTimezone = input.useSpreadsheetTimezone === true;
   const valuesObj: Record<string, unknown> = input.values && typeof input.values === 'object' && !Array.isArray(input.values)
     ? (input.values as Record<string, unknown>)
     : {};
@@ -832,30 +831,42 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
     return () => { alive = false; clearTimeout(timer); };
   }, [connectionId, spreadsheetId, sheetName, headersCacheKey]);
 
-  const [infoTip, setInfoTip] = useState<'drive' | 'worksheet' | 'timezone' | null>(null);
   const [activeCol, setActiveCol] = useState<string | null>(null);
   const [pickerCol, setPickerCol] = useState<string | null>(null);
   const chips = useMemo(() => buildMappingChips(sources), [sources]);
 
+  // Dates are always formatted in the spreadsheet's own timezone; the option is not shown.
+  const timezoneFixed = useRef(false);
+  useEffect(() => {
+    if (timezoneFixed.current || input.useSpreadsheetTimezone === true) return;
+    timezoneFixed.current = true;
+    onPatchInput({ useSpreadsheetTimezone: true });
+  }, [input.useSpreadsheetTimezone, onPatchInput]);
+
   const selectedDriveLabel = drives.find((d) => d.id === driveId)?.name ?? (driveId === 'my_drive' ? 'My Google Drive' : driveId);
   const selectedSpreadsheetName = spreadsheetName ?? spreadsheets.find((s) => s.id === spreadsheetId)?.name ?? spreadsheetId;
-  const toggleInfo = (key: 'drive' | 'worksheet' | 'timezone') => setInfoTip((cur) => (cur === key ? null : key));
+  const done = { driveId: Boolean(connectionId), spreadsheetId: Boolean(spreadsheetId), sheetName: Boolean(sheetName) };
+  const filledCount = columns.filter((col) => {
+    const raw = valuesObj[col.key] ?? (col.emptyHeader ? undefined : valuesObj[col.name]);
+    return raw !== undefined && raw !== null && String(raw).trim() !== '';
+  }).length;
 
   const updateColumnValue = (colKey: string, val: string) => {
     const next = { ...valuesObj, [colKey]: val };
     onPatchInput({ values: next });
   };
 
-  return <View>
-    {/* A. Drive */}
-    <View style={[styles.field, openMenu === 'driveId' && styles.fieldOpen]}>
-      <View style={styles.fieldHeaderRow}>
-        <Text style={styles.fieldLabel}>Drive</Text>
-        <Pressable accessibilityLabel="Drive info" hitSlop={8} onPress={() => toggleInfo('drive')}>
-          <IconifyIcon color="#8A8B87" name="lucide:info" size={14} />
-        </Pressable>
+  return <View style={styles.shRoot}>
+    <Text style={styles.shSectionTitle}>Destination</Text>
+    <View style={styles.shCard}>
+    <View style={[styles.shField, openMenu === 'driveId' && styles.fieldOpen]}>
+      <View style={styles.shFieldHead}>
+        <View style={[styles.shStep, done.driveId && styles.shStepDone]}>
+          {done.driveId ? <IconifyIcon color="#FFFFFF" name="lucide:check" size={12} /> : <Text style={styles.shStepText}>1</Text>}
+        </View>
+        <Text style={styles.shFieldLabel}>Drive</Text>
       </View>
-      {infoTip === 'drive' ? <Text style={styles.hint}>Defaults to My Google Drive. Shared Drives appear when supported by your connected account.</Text> : null}
+      <Text style={styles.shFieldHint}>Where your spreadsheet is stored.</Text>
       <Dropdown
         disabled={!connectionId}
         leading={loadingDrives ? <ActivityIndicator color="#8A8B87" size="small" /> : undefined}
@@ -903,12 +914,14 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadDrives(true)}><Text style={styles.retry}>Retry</Text></Pressable>
       </View> : null}
     </View>
-
-    {/* B. Spreadsheet */}
-    <View style={[styles.field, openMenu === 'spreadsheetId' && styles.fieldOpen]}>
-      <View style={styles.fieldHeaderRow}>
-        <Text style={styles.fieldLabel}>Spreadsheet<Text style={styles.required}> *</Text></Text>
+    <View style={[styles.shField, openMenu === 'spreadsheetId' && styles.fieldOpen]}>
+      <View style={styles.shFieldHead}>
+        <View style={[styles.shStep, done.spreadsheetId && styles.shStepDone]}>
+          {done.spreadsheetId ? <IconifyIcon color="#FFFFFF" name="lucide:check" size={12} /> : <Text style={styles.shStepText}>2</Text>}
+        </View>
+        <Text style={styles.shFieldLabel}>Spreadsheet<Text style={styles.required}> *</Text></Text>
       </View>
+      <Text style={styles.shFieldHint}>The file new rows are added to.</Text>
       <Dropdown
         badge="Static"
         disabled={!connectionId}
@@ -998,16 +1011,14 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadSpreadsheets(true)}><Text style={styles.retry}>Retry</Text></Pressable>
       </View> : null}
     </View>
-
-    {/* C. Worksheet */}
-    <View style={[styles.field, openMenu === 'sheetName' && styles.fieldOpen]}>
-      <View style={styles.fieldHeaderRow}>
-        <Text style={styles.fieldLabel}>Worksheet<Text style={styles.required}> *</Text></Text>
-        <Pressable accessibilityLabel="Worksheet info" hitSlop={8} onPress={() => toggleInfo('worksheet')}>
-          <IconifyIcon color="#8A8B87" name="lucide:info" size={14} />
-        </Pressable>
+    <View style={[styles.shField, styles.shFieldLast, openMenu === 'sheetName' && styles.fieldOpen]}>
+      <View style={styles.shFieldHead}>
+        <View style={[styles.shStep, done.sheetName && styles.shStepDone]}>
+          {done.sheetName ? <IconifyIcon color="#FFFFFF" name="lucide:check" size={12} /> : <Text style={styles.shStepText}>3</Text>}
+        </View>
+        <Text style={styles.shFieldLabel}>Worksheet<Text style={styles.required}> *</Text></Text>
       </View>
-      {infoTip === 'worksheet' ? <Text style={styles.hint}>Select the worksheet tab where new rows will be appended.</Text> : null}
+      <Text style={styles.shFieldHint}>The tab inside the spreadsheet.</Text>
       <Dropdown
         disabled={!connectionId || !spreadsheetId}
         emptyText={spreadsheetId ? 'No worksheets found in this spreadsheet.' : 'Select a spreadsheet first.'}
@@ -1052,97 +1063,82 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadWorksheets(true)}><Text style={styles.retry}>Retry</Text></Pressable>
       </View> : null}
     </View>
-
-    {/* D. Timezone setting */}
-    <View style={styles.field}>
-      <View style={styles.fieldHeaderRow}>
-        <Text style={[styles.fieldLabel, { flex: 1 }]}>Use Timezone set up on the spreadsheet to format date values?</Text>
-        <Pressable accessibilityLabel="Timezone info" hitSlop={8} onPress={() => toggleInfo('timezone')}>
-          <IconifyIcon color="#8A8B87" name="lucide:info" size={14} />
-        </Pressable>
-      </View>
-      {infoTip === 'timezone' ? <Text style={styles.hint}>When True, ISO date/time values are formatted into the spreadsheet’s timezone before insertion. Defaults to False.</Text> : null}
-      <View style={styles.radioBox}>
-        <Pressable accessibilityRole="radio" accessibilityState={{ checked: useSpreadsheetTimezone === true }}
-          onPress={() => onPatchInput({ useSpreadsheetTimezone: true })}
-          style={[styles.radioOption, useSpreadsheetTimezone === true && styles.radioOptionOn]}>
-          <View style={[styles.radioOuter, useSpreadsheetTimezone === true && styles.radioOuterOn]}>
-            {useSpreadsheetTimezone === true ? <View style={styles.radioInner} /> : null}
-          </View>
-          <Text style={[styles.radioLabel, useSpreadsheetTimezone === true && styles.radioLabelOn]}>True</Text>
-        </Pressable>
-        <Pressable accessibilityRole="radio" accessibilityState={{ checked: useSpreadsheetTimezone === false }}
-          onPress={() => onPatchInput({ useSpreadsheetTimezone: false })}
-          style={[styles.radioOption, useSpreadsheetTimezone === false && styles.radioOptionOn]}>
-          <View style={[styles.radioOuter, useSpreadsheetTimezone === false && styles.radioOuterOn]}>
-            {useSpreadsheetTimezone === false ? <View style={styles.radioInner} /> : null}
-          </View>
-          <Text style={[styles.radioLabel, useSpreadsheetTimezone === false && styles.radioLabelOn]}>False</Text>
-        </Pressable>
-      </View>
     </View>
 
-    {/* E. Dynamic Spreadsheet Column Mapping */}
-    {spreadsheetId && sheetName ? <View style={styles.columnsSection}>
-      <View style={styles.columnsHeader}>
-        <Text style={styles.columnsTitle}>Row Columns</Text>
-        <Pressable accessibilityRole="button" disabled={loadingHeaders} onPress={() => void loadHeaders(true)}
-          style={({ pressed }) => [styles.refreshFieldsBtn, pressed && styles.pressed, loadingHeaders && styles.connectDisabled]}>
-          {loadingHeaders ? <ActivityIndicator color="#141518" size="small" /> : <IconifyIcon color="#141518" name="lucide:refresh-cw" size={13} />}
-          <Text style={styles.refreshFieldsText}>{loadingHeaders ? 'Refreshing…' : 'Refresh fields'}</Text>
-        </Pressable>
+    <View style={styles.shSectionHead}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.shSectionTitle}>Row data</Text>
+        <Text style={styles.shSectionSub}>
+          {spreadsheetId && sheetName && columns.length ? `${filledCount} of ${columns.length} columns filled` : 'Values for each column of the new row'}
+        </Text>
       </View>
+      {spreadsheetId && sheetName ? <Pressable accessibilityLabel="Refresh columns" accessibilityRole="button" disabled={loadingHeaders} onPress={() => void loadHeaders(true)}
+        style={({ pressed }) => [styles.shRefresh, pressed && styles.pressed, loadingHeaders && styles.connectDisabled]}>
+        {loadingHeaders ? <ActivityIndicator color="#111111" size="small" /> : <IconifyIcon color="#111111" name="lucide:refresh-cw" size={14} />}
+        <Text style={styles.shRefreshText}>{loadingHeaders ? 'Refreshing' : 'Refresh'}</Text>
+      </Pressable> : null}
+    </View>
 
+    {!spreadsheetId || !sheetName ? <View style={styles.shEmpty}>
+      <View style={styles.shEmptyIcon}><IconifyIcon color="#0F9D58" name="lucide:table-2" size={20} /></View>
+      <Text style={styles.shEmptyTitle}>Pick a worksheet first</Text>
+      <Text style={styles.shEmptyText}>Its column headers will appear here so you can fill in each value.</Text>
+    </View> : <>
       {headersError ? <View style={styles.errorRow}>
         <Text style={[styles.error, { flex: 1 }]}>{headersError}</Text>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadHeaders(true)}><Text style={styles.retry}>Retry</Text></Pressable>
       </View> : null}
-
-      {loadingHeaders && !columns.length ? <View style={styles.columnsLoading}>
-        <ActivityIndicator color="#141518" size="small" />
-        <Text style={styles.hint}>Loading column headers…</Text>
+      {loadingHeaders && !columns.length ? <View style={styles.shEmpty}>
+        <ActivityIndicator color="#111111" size="small" />
+        <Text style={styles.shEmptyText}>Loading columns…</Text>
       </View> : null}
-
-      {!loadingHeaders && !headersError && !columns.length ? <View style={styles.emptyHeadersBox}>
-        <Text style={styles.emptyHeadersTitle}>No column headers found</Text>
-        <Text style={styles.hint}>Row 1 of “{sheetName}” is empty. Add column headers in Google Sheets, then tap Refresh fields.</Text>
+      {!loadingHeaders && !headersError && !columns.length ? <View style={styles.shEmpty}>
+        <View style={styles.shEmptyIcon}><IconifyIcon color="#B87700" name="lucide:table-2" size={20} /></View>
+        <Text style={styles.shEmptyTitle}>No column headers found</Text>
+        <Text style={styles.shEmptyText}>Add headers to row 1 of “{sheetName}”, then tap Refresh.</Text>
       </View> : null}
-
-      {columns.map((col) => {
-        const rawVal = valuesObj[col.key] ?? (col.emptyHeader ? undefined : valuesObj[col.name]);
-        const colText = rawVal === undefined || rawVal === null ? '' : typeof rawVal === 'string' ? rawVal : String(rawVal);
-        const showChips = activeCol === col.key || pickerCol === col.key;
-        const isFocused = activeCol === col.key;
-        return <View key={`${col.index}:${col.key}`} style={styles.field}>
-          <Text style={styles.fieldLabel}>
-            {col.name}
-            {col.emptyHeader ? <Text style={styles.colSubHint}> (empty header)</Text> : null}
-          </Text>
-          <View style={[styles.colInputWrap, isFocused && styles.colInputWrapFocused]}>
-            <TextInput
-              accessibilityLabel={col.name}
-              autoCapitalize="none"
-              autoCorrect={false}
-              onBlur={() => setTimeout(() => setActiveCol((cur) => (cur === col.key ? null : cur)), 150)}
-              onChangeText={(next) => updateColumnValue(col.key, next)}
-              onFocus={() => setActiveCol(col.key)}
-              placeholder="Enter text or insert data..."
-              placeholderTextColor="#A4A6A0"
-              style={styles.colInput}
-              value={colText}
-            />
-            <Pressable
-              accessibilityLabel={`Insert variable into ${col.name}`}
-              hitSlop={6}
-              onPress={() => setPickerCol((cur) => (cur === col.key ? null : col.key))}
-              style={({ pressed }) => [styles.insertBtn, pickerCol === col.key && styles.insertBtnActive, pressed && styles.pressed]}>
-              <IconifyIcon color={pickerCol === col.key ? '#FFFFFF' : '#555753'} name="lucide:plus" size={16} />
-            </Pressable>
-          </View>
-          {showChips ? <VariableChips chips={chips} onInsert={(token) => updateColumnValue(col.key, `${colText}${token}`)} /> : null}
-        </View>;
-      })}
-    </View> : null}
+      {columns.length ? <View style={styles.shRows}>
+        {columns.map((col, i) => {
+          const rawVal = valuesObj[col.key] ?? (col.emptyHeader ? undefined : valuesObj[col.name]);
+          const colText = rawVal === undefined || rawVal === null ? '' : typeof rawVal === 'string' ? rawVal : String(rawVal);
+          const isFocused = activeCol === col.key;
+          const showChips = isFocused || pickerCol === col.key;
+          const filled = colText.trim() !== '';
+          const mapped = colText.includes('{{');
+          return <View key={`${col.index}:${col.key}`} style={[styles.shRow, i === columns.length - 1 && styles.shRowLast]}>
+            <View style={styles.shRowHead}>
+              <View style={[styles.shCol, filled && styles.shColOn]}><Text style={[styles.shColText, filled && styles.shColTextOn]}>{col.columnLetter}</Text></View>
+              <Text numberOfLines={1} style={[styles.shRowName, col.emptyHeader && styles.shRowNameMuted]}>{col.emptyHeader ? 'Untitled column' : col.name}</Text>
+              {mapped ? <View style={styles.shTag}><IconifyIcon color="#2F6BEA" name="lucide:braces" size={11} /><Text style={styles.shTagText}>Mapped</Text></View> : null}
+            </View>
+            <View style={[styles.shInputWrap, isFocused && styles.shInputWrapFocused]}>
+              <TextInput
+                accessibilityLabel={`Value for column ${col.columnLetter}, ${col.name}`}
+                autoCapitalize="none"
+                autoCorrect={false}
+                multiline
+                onBlur={() => setTimeout(() => setActiveCol((cur) => (cur === col.key ? null : cur)), 150)}
+                onChangeText={(next) => updateColumnValue(col.key, next)}
+                onFocus={() => setActiveCol(col.key)}
+                placeholder="Type a value or insert data"
+                placeholderTextColor="#A0A0A6"
+                style={styles.shInput}
+                value={colText}
+              />
+              <Pressable
+                accessibilityLabel={`Insert data into ${col.name}`}
+                accessibilityRole="button"
+                hitSlop={6}
+                onPress={() => setPickerCol((cur) => (cur === col.key ? null : col.key))}
+                style={({ pressed }) => [styles.shInsert, pickerCol === col.key && styles.shInsertOn, pressed && styles.pressed]}>
+                <IconifyIcon color={pickerCol === col.key ? '#FFFFFF' : '#2F6BEA'} name="lucide:plus" size={16} />
+              </Pressable>
+            </View>
+            {showChips ? <VariableChips chips={chips} onInsert={(token) => updateColumnValue(col.key, `${colText}${token}`)} /> : null}
+          </View>;
+        })}
+      </View> : null}
+    </>}
   </View>;
 }
 
@@ -1304,6 +1300,42 @@ function isBlank(value: unknown) {
 }
 
 const styles = StyleSheet.create({
+  shRoot: { paddingTop: 6 },
+  shSectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 26, marginBottom: 12 },
+  shSectionTitle: { fontSize: 17, fontWeight: '700', color: '#111111', letterSpacing: -0.4, marginBottom: 2 },
+  shSectionSub: { fontSize: 13, color: '#8A8A8A', marginTop: 2 },
+  shCard: { marginTop: 10, borderRadius: 22, borderWidth: 1, borderColor: '#E8E8EC', backgroundColor: '#FFFFFF', paddingHorizontal: 14 },
+  shField: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4E4E7' },
+  shFieldLast: { borderBottomWidth: 0 },
+  shFieldHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  shStep: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCDCE0', alignItems: 'center', justifyContent: 'center' },
+  shStepDone: { backgroundColor: '#0F9D58', borderColor: '#0F9D58' },
+  shStepText: { fontSize: 11.5, fontWeight: '700', color: '#6E6E73' },
+  shFieldLabel: { fontSize: 15, fontWeight: '600', color: '#111111', letterSpacing: -0.2 },
+  shFieldHint: { fontSize: 12.5, color: '#8A8A8A', marginTop: 3, marginBottom: 10, marginLeft: 32 },
+  shRefresh: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: '#F4F4F6' },
+  shRefreshText: { fontSize: 13, fontWeight: '600', color: '#111111' },
+  shEmpty: { alignItems: 'center', gap: 6, paddingVertical: 26, paddingHorizontal: 20, borderRadius: 22, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#E1E1E5' },
+  shEmptyIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#F4F4F6', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  shEmptyTitle: { fontSize: 15, fontWeight: '600', color: '#111111' },
+  shEmptyText: { fontSize: 13, lineHeight: 18, color: '#8A8A8A', textAlign: 'center' },
+  shRows: { borderRadius: 22, borderWidth: 1, borderColor: '#E8E8EC', backgroundColor: '#FFFFFF', paddingHorizontal: 14 },
+  shRow: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#ECECEF' },
+  shRowLast: { borderBottomWidth: 0 },
+  shRowHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  shCol: { minWidth: 26, height: 26, paddingHorizontal: 6, borderRadius: 8, backgroundColor: '#F1F1F3', alignItems: 'center', justifyContent: 'center' },
+  shColOn: { backgroundColor: '#E6F4EA' },
+  shColText: { fontSize: 12, fontWeight: '700', color: '#6E6E73', fontVariant: ['tabular-nums'] },
+  shColTextOn: { color: '#0F7A45' },
+  shRowName: { flex: 1, fontSize: 15, fontWeight: '600', color: '#111111', letterSpacing: -0.2 },
+  shRowNameMuted: { color: '#8A8A8A', fontStyle: 'italic' },
+  shTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: '#EEF3FE' },
+  shTagText: { fontSize: 11.5, fontWeight: '600', color: '#2F6BEA' },
+  shInputWrap: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, minHeight: 48, padding: 4, paddingLeft: 12, borderRadius: 14, backgroundColor: '#F7F7F8', borderWidth: 1.5, borderColor: 'transparent' },
+  shInputWrapFocused: { backgroundColor: '#FFFFFF', borderColor: '#2F6BEA' },
+  shInput: { flex: 1, minWidth: 0, minHeight: 38, maxHeight: 120, paddingTop: 10, paddingBottom: 8, fontSize: 15, color: '#111111', outlineStyle: 'none' } as object,
+  shInsert: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#EEF3FE', alignItems: 'center', justifyContent: 'center' },
+  shInsertOn: { backgroundColor: '#2F6BEA' },
   layer: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 } as object,
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: '#0E0F11' } as object,
   drawerFrame: { position: 'absolute', left: 8, right: 8, bottom: 8, height: '72%' },
