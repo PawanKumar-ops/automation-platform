@@ -309,7 +309,7 @@ export function HistoryScreen() {
           : <EmptyState icon="lucide:history" text="Each time one of your workflows runs, it shows up here with its data and result." title="No runs yet" />}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 20 }}><ActivityIndicator color={INK} /></View> : null}
         ListHeaderComponent={header}
-        contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+        contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
         keyExtractor={(run) => run.id}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

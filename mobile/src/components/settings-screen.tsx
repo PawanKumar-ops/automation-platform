@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -31,6 +31,11 @@ export function SettingsScreen() {
   const avatar = imageFailed ? null : largeAvatar(user?.avatarUrl);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/dashboard'));
+  // Handle system back here so the mounted screen underneath does not redirect elsewhere.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
+    return () => sub.remove();
+  }, []);
   const initials = user?.name?.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
   const doSignOut = async () => {

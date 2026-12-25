@@ -131,7 +131,7 @@ export function ExploreScreen() {
   return (
     <View onTouchStart={blurInputs} style={styles.screen}>
       <BlurTargetView ref={blurTarget} style={styles.screen}>
-        <Animated.ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE + 8, paddingTop: topPad }}
+        <Animated.ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE - 2, paddingTop: topPad }}
           keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
           <View style={styles.content}>
             <View style={styles.header}>

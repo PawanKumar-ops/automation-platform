@@ -24,6 +24,7 @@ const CHART_HEIGHT = 120;
 const TASK_LIMIT = 1000;
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const TIME_SLOTS = ['12am', '3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const APPS: { name: string; icon: Icon; tasks: number }[] = [
@@ -65,7 +66,12 @@ function buildPeriods(range: Range, today: Date): { items: Period[]; current: nu
 }
 
 function buildBars(range: Range, period: number) {
-    if (range === 'week') return WEEKDAYS.map((label, i) => ({ label, value: seeded(i + period * 7, 20, 120) }));
+    if (range === 'week') {
+        const sampleTasks = [28, 22, 54, 118, 90, 108, 71, 43];
+        return TIME_SLOTS.map((label, i) => ({
+            label, value: sampleTasks[i] + seeded(i + period * TIME_SLOTS.length, 0, 20),
+        }));
+    }
     if (range === 'month') return ['W1', 'W2', 'W3', 'W4', 'W5'].map((label, i) => ({ label, value: seeded(i + period * 5, 120, 600) }));
     return MONTHS.map((label, i) => ({ label, value: seeded(i + period * 12, 400, 2600) }));
 }
@@ -287,7 +293,7 @@ function BarChart({ bars, dismissRef }: { bars: { label: string; value: number }
     const token = useRef(0);
     const tipFade = useRef(new Animated.Value(0)).current;
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const slot = bars.length > 7 ? 46 : undefined; // scroll when there are more bars than fit
+    const slot = bars.length > TIME_SLOTS.length ? 46 : undefined; // scroll when there are more bars than fit
     useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
     const hide = () => {

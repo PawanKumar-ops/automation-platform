@@ -111,6 +111,12 @@ export function FolderScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setSelected(new Set()); return true; });
     return () => sub.remove();
   }, [selecting]);
+  // Registered after the mounted Workflows tab's handler, so it runs first and returns there.
+  useEffect(() => {
+    if (selecting) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { router.dismissTo('/workflows'); return true; });
+    return () => sub.remove();
+  }, [selecting]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 2200);
