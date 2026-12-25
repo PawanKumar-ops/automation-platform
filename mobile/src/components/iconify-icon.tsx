@@ -2,6 +2,8 @@ import logos from '@iconify-json/logos/icons.json';
 import lucide from '@iconify-json/lucide/icons.json';
 import ph from '@iconify-json/ph/icons.json';
 import simpleIcons from '@iconify-json/simple-icons/icons.json';
+import solar from '@iconify-json/solar/icons.json';
+import thesvgColor from '@iconify-json/thesvg-color/icons.json';
 import { SvgXml } from 'react-native-svg';
 
 type IconData = {
@@ -22,6 +24,8 @@ const collections: Record<string, IconCollection> = {
   lucide: lucide as IconCollection,
   ph: ph as IconCollection,
   'simple-icons': simpleIcons as IconCollection,
+  solar: solar as IconCollection,
+  'thesvg-color': thesvgColor as IconCollection,
 };
 
 type IconifyIconProps = {

@@ -250,7 +250,7 @@ export function StepConfigDrawer({ app, role, stepNumber, value, issue, sources,
       <View style={styles.emptyIcon}><IconifyIcon color={GREEN} name="lucide:check" size={20} /></View>
       <Text style={styles.emptyTitle}>Nothing to configure</Text>
       <Text style={styles.emptyText}>This {roleWord.toLowerCase()} works as is.</Text>
-    </View> : <View style={[styles.vGroup, { overflow: 'hidden' }]}><View style={{ marginBottom: -StyleSheet.hairlineWidth }}>{visibleFields.map((field) => <FieldInput key={field.key} appKey={catalog.key} field={field} connectionId={value.connectionId} input={value.input}
+    </View> : <View style={styles.fGroup}><View style={styles.fGroup}>{visibleFields.map((field) => <FieldInput key={field.key} appKey={catalog.key} field={field} connectionId={value.connectionId} input={value.input}
       sources={role === 'action' ? sources : []} value={value.input[field.key]} onChange={(next) => update({ input: { ...value.input, [field.key]: next } })}
       open={fieldMenu === field.key} onToggle={() => setFieldMenu((cur) => (cur === field.key ? null : field.key))} />)}</View></View>}
   </ScrollView>
@@ -667,12 +667,16 @@ function buildMappingChips(sources: MappingSource[]): MappingChip[] {
 
 function VariableChips({ chips, onInsert }: { chips: MappingChip[]; onInsert: (token: string) => void }) {
   if (!chips.length) return <Text style={styles.mapEmpty}>Configure or test an earlier step to insert variables here.</Text>;
-  return <View>
-    <Text style={styles.mapHint}>Insert data from earlier steps</Text>
-    <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-      {chips.map((chip) => <Pressable key={chip.token} onPress={() => onInsert(chip.token)} style={styles.chip}>
-        <Text numberOfLines={1} style={styles.chipLabel}>{chip.label}</Text>
-        {chip.sample ? <Text numberOfLines={1} style={styles.chipSample}>{chip.sample}</Text> : null}
+  return <View style={styles.varList}>
+    <Text style={styles.varListTitle}>Insert data from earlier steps</Text>
+    <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled showsVerticalScrollIndicator style={styles.varScroll}>
+      {chips.map((chip, i) => <Pressable key={chip.token} accessibilityRole="button" onPress={() => onInsert(chip.token)}
+        style={({ pressed }) => [styles.varRow, i > 0 && styles.varRowDivider, pressed && styles.varRowPressed]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={styles.varLabel}>{chip.label}</Text>
+          {chip.sample ? <Text numberOfLines={1} style={styles.varSample}>{chip.sample}</Text> : null}
+        </View>
+        <IconifyIcon color="#6B7280" name="lucide:plus" size={15} />
       </Pressable>)}
     </ScrollView>
   </View>;
@@ -1142,21 +1146,17 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
         <Text style={styles.shEmptyTitle}>No column headers found</Text>
         <Text style={styles.shEmptyText}>Add headers to row 1 of “{sheetName}”, then tap Refresh.</Text>
       </View> : null}
-      {columns.length ? <View style={styles.vGroup}>
+      {columns.length ? <View style={styles.fGroup}>
         {columns.map((col, i) => {
           const rawVal = valuesObj[col.key] ?? (col.emptyHeader ? undefined : valuesObj[col.name]);
           const colText = rawVal === undefined || rawVal === null ? '' : typeof rawVal === 'string' ? rawVal : String(rawVal);
           const isFocused = activeCol === col.key;
-          const showChips = isFocused || pickerCol === col.key;
+          const showChips = pickerCol === col.key;
           const filled = colText.trim() !== '';
           const mapped = colText.includes('{{');
-          return <View key={`${col.index}:${col.key}`} style={[styles.shRow, i > 0 && styles.vRowDivider]}>
-            <View style={styles.shRowHead}>
-              <View style={[styles.shCol, filled && styles.shColOn]}><Text style={[styles.shColText, filled && styles.shColTextOn]}>{col.columnLetter}</Text></View>
-              <Text numberOfLines={1} style={[styles.shRowName, col.emptyHeader && styles.shRowNameMuted]}>{col.emptyHeader ? 'Untitled column' : col.name}</Text>
-              {mapped ? <View style={styles.shTag}><IconifyIcon color="#2F6BEA" name="lucide:braces" size={11} /><Text style={styles.shTagText}>Mapped</Text></View> : null}
-            </View>
-            <View style={[styles.shInputWrap, isFocused && styles.shInputWrapFocused]}>
+          return <View key={`${col.index}:${col.key}`} style={styles.fRow}>
+            <Text numberOfLines={1} style={styles.fLabel}>{col.emptyHeader ? 'Untitled column' : col.name}</Text>
+            <View style={[styles.fBox, isFocused && styles.fBoxFocused]}>
               <TextInput
                 accessibilityLabel={`Value for column ${col.columnLetter}, ${col.name}`}
                 autoCapitalize="none"
@@ -1166,8 +1166,8 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
                 onChangeText={(next) => updateColumnValue(col.key, next)}
                 onFocus={() => setActiveCol(col.key)}
                 placeholder="Type a value or insert data"
-                placeholderTextColor="#A0A0A6"
-                style={styles.shInput}
+                placeholderTextColor="#9CA3AF"
+                style={styles.fInput}
                 value={colText}
               />
               <Pressable
@@ -1175,10 +1175,11 @@ function GoogleSheetsAppendRowConfig({ connectionId, input, sources, onPatchInpu
                 accessibilityRole="button"
                 hitSlop={6}
                 onPress={() => setPickerCol((cur) => (cur === col.key ? null : col.key))}
-                style={({ pressed }) => [styles.shInsert, pickerCol === col.key && styles.shInsertOn, pressed && styles.pressed]}>
-                <IconifyIcon color={pickerCol === col.key ? '#FFFFFF' : '#111111'} name="lucide:plus" size={16} />
+                style={({ pressed }) => [styles.fPlus, pickerCol === col.key && styles.fPlusOn, pressed && styles.pressed]}>
+                <IconifyIcon color={pickerCol === col.key ? '#FFFFFF' : '#2F6BEA'} name="lucide:plus" size={16} />
               </Pressable>
             </View>
+            <Text style={styles.fHint}>{`Column ${col.columnLetter}${mapped ? ' · uses mapped data' : filled ? '' : ' · leave empty to skip'}`}</Text>
             {showChips ? <VariableChips chips={chips} onInsert={(token) => updateColumnValue(col.key, `${colText}${token}`)} /> : null}
           </View>;
         })}
@@ -1193,6 +1194,7 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
   sources: MappingSource[]; onChange: (value: unknown) => void; open?: boolean; onToggle?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   // Options depend on the account and the step's other settings, never on this field's own value.
   const dependsOn = useMemo(() => JSON.stringify(Object.entries(input).filter(([key]) => key !== field.key).sort(([a], [b]) => a.localeCompare(b))), [input, field.key]);
   const optionsKey = field.dynamicOptions && connectionId ? `options:${appKey}:${field.dynamicOptions}:${connectionId}:${dependsOn}` : null;
@@ -1231,9 +1233,9 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
 
   const chips = useMemo(() => buildMappingChips(sources), [sources]);
 
-  return <View style={[styles.field, open && styles.fieldOpen]}>
-    <Text style={styles.fieldLabel}>{field.label}{field.required ? <Text style={styles.required}> *</Text> : null}</Text>
-    {field.helpText ? <Text style={styles.hint}>{field.helpText}</Text> : null}
+  const textual = field.type !== 'select' && field.type !== 'boolean';
+  return <View style={[styles.fRow, open && styles.fieldOpen]}>
+    <Text style={styles.fLabel}>{field.label}{field.required ? <Text style={styles.required}> *</Text> : null}</Text>
 
     {field.type === 'boolean' ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: value === true }} onPress={() => onChange(!(value === true))} style={styles.toggleRow}>
       <View style={[styles.toggle, value === true && styles.toggleOn]}><View style={[styles.knob, value === true && styles.knobOn]} /></View>
@@ -1263,23 +1265,31 @@ function FieldInput({ appKey, field, value, input, connectionId, sources, onChan
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void loadChoices(true)}><Text style={styles.retry}>Retry</Text></Pressable>
         </View> : null}
       </> : null}
-      {field.type === 'select' ? null : <TextInput
-        accessibilityLabel={field.label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        multiline={field.type === 'text' || field.type === 'json'}
-        onBlur={() => setTimeout(() => setFocused(false), 150)}
-        onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        placeholder={field.placeholder ?? ''}
-        placeholderTextColor="#A4A6A0"
-        keyboardType={field.type === 'number' ? 'numeric' : field.type === 'email' ? 'email-address' : 'default'}
-        style={[styles.input, (field.type === 'text' || field.type === 'json') && styles.inputMultiline, focused && styles.inputFocused]}
-        value={text}
-      />}
+      {field.type === 'select' ? null : <View style={[styles.fBox, focused && styles.fBoxFocused]}>
+        <TextInput
+          accessibilityLabel={field.label}
+          autoCapitalize="none"
+          autoCorrect={false}
+          multiline={field.type === 'text' || field.type === 'json'}
+          onBlur={() => setTimeout(() => setFocused(false), 150)}
+          onChangeText={onChange}
+          onFocus={() => setFocused(true)}
+          placeholder={field.placeholder ?? ''}
+          placeholderTextColor="#9CA3AF"
+          keyboardType={field.type === 'number' ? 'numeric' : field.type === 'email' ? 'email-address' : 'default'}
+          style={[styles.fInput, (field.type === 'text' || field.type === 'json') && styles.fInputMulti]}
+          value={text}
+        />
+        <Pressable accessibilityLabel={`Insert data into ${field.label}`} accessibilityRole="button" hitSlop={6}
+          onPress={() => setPickerOpen((v) => !v)}
+          style={({ pressed }) => [styles.fPlus, pickerOpen && styles.fPlusOn, pressed && styles.pressed]}>
+          <IconifyIcon color={pickerOpen ? '#FFFFFF' : '#2F6BEA'} name="lucide:plus" size={16} />
+        </Pressable>
+      </View>}
     </>}
 
-    {focused && chips.length ? <VariableChips chips={chips} onInsert={(token) => onChange(`${text}${token}`)} /> : null}
+    {field.helpText ? <Text style={styles.fHint}>{field.helpText}</Text> : null}
+    {textual && pickerOpen ? <VariableChips chips={chips} onInsert={(token) => onChange(`${text}${token}`)} /> : null}
   </View>;
 }
 
@@ -1606,6 +1616,24 @@ const styles = StyleSheet.create({
   selectText: { fontSize: 14, color: '#141518', fontWeight: '500' },
   mapHint: { fontSize: 12.5, color: '#8A8A8A', fontWeight: '500', marginTop: 12, marginBottom: 8 },
   mapEmpty: { color: '#555753', fontSize: 14, lineHeight: 20, marginTop: 8 },
+  fGroup: { gap: 18 },
+  fRow: { gap: 6 },
+  fLabel: { fontSize: 14, fontWeight: '600', color: '#111827' },
+  fBox: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingLeft: 14, paddingRight: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: '#D1D5DB', backgroundColor: '#FFFFFF' },
+  fBoxFocused: { borderColor: '#2F6BEA', borderWidth: 1.5 },
+  fInput: { flex: 1, minWidth: 0, minHeight: 34, maxHeight: 120, paddingVertical: 6, fontSize: 15, fontWeight: '400', color: '#111827', backgroundColor: 'transparent', outlineStyle: 'none' } as object,
+  fInputMulti: { minHeight: 64, textAlignVertical: 'top' },
+  fPlus: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#EEF3FE', alignItems: 'center', justifyContent: 'center' },
+  fPlusOn: { backgroundColor: '#2F6BEA' },
+  fHint: { fontSize: 13, color: '#6B7280', lineHeight: 18 },
+  varList: { marginTop: 2, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#F9FAFB', overflow: 'hidden' },
+  varListTitle: { fontSize: 12, fontWeight: '600', color: '#6B7280', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 },
+  varScroll: { maxHeight: 220 },
+  varRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  varRowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' },
+  varRowPressed: { backgroundColor: '#EEF3FE' },
+  varLabel: { fontSize: 14, fontWeight: '500', color: '#111827' },
+  varSample: { fontSize: 12, color: '#6B7280', marginTop: 1 },
   chip: { maxWidth: 230, height: 32, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#FFFFFF' },
   chipLabel: { fontSize: 13, fontWeight: '500', color: '#111111' },
   chipSample: { fontSize: 11, color: '#8A8A8A' },

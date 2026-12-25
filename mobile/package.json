@@ -8,6 +8,8 @@
     "@iconify-json/lucide": "^1.2.150",
     "@iconify-json/ph": "^1.2.2",
     "@iconify-json/simple-icons": "^1.2.101",
+    "@iconify-json/solar": "^1.2.18",
+    "@iconify-json/thesvg-color": "^1.2.41",
     "expo": "~58.1.4",
     "expo-application": "~58.1.2",
     "expo-auth-session": "~58.0.18",

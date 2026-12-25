@@ -23,9 +23,9 @@ const SELECTION = Platform.OS === 'android' ? 'rgba(47,107,234,0.26)' : INK;
 
 const APP_NAMES: Record<string, string> = {
   'logos:google-gmail': 'Gmail', 'logos:slack-icon': 'Slack', 'logos:discord-icon': 'Discord', 'logos:notion-icon': 'Notion', 'logos:airtable': 'Airtable',
-  'logos:google-calendar': 'Calendar', 'logos:google-drive-2020': 'Drive', 'logos:github-icon': 'GitHub', 'logos:webhooks': 'Webhooks', 'logos:openai-icon': 'ChatGPT',
+  'logos:google-calendar': 'Calendar', 'thesvg-color:google-drive-2026': 'Drive', 'logos:github-icon': 'GitHub', 'logos:webhooks': 'Webhooks', 'logos:openai-icon': 'ChatGPT',
 };
-const POOL: Icon[] = ['logos:google-gmail', 'logos:slack-icon', 'logos:notion-icon', 'logos:airtable', 'logos:google-calendar', 'logos:google-drive-2020', 'logos:openai-icon'];
+const POOL: Icon[] = ['logos:google-gmail', 'logos:slack-icon', 'logos:notion-icon', 'logos:airtable', 'logos:google-calendar', 'thesvg-color:google-drive-2026', 'logos:openai-icon'];
 const NAMES = [
   'Send new leads to Slack', 'Save attachments to Drive', 'Summarize emails with AI', 'Log form replies in Airtable', 'Post release notes',
   'Create tasks from starred mail', 'Daily digest to channel', 'Sync meetings to Notion', 'Welcome new subscribers', 'Archive invoices',

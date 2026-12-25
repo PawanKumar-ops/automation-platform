@@ -34,7 +34,7 @@ const FOLDERS: Folder[] = [
   { id: 'marketing', name: 'Marketing', count: 4, scope: 'personal', owner: 'Personal', ownerColor: '#8A8A8A', apps: ['logos:google-gmail', 'logos:slack-icon'], papers: ['white', 'white'] },
   { id: 'social', name: 'Social Media', count: 12, scope: 'team', owner: 'Acme Inc.', ownerColor: '#2F54C8', apps: ['logos:slack-icon', 'logos:discord-icon', 'logos:notion-icon', 'logos:notion-icon'], papers: ['red', 'yellow', 'white'] },
   { id: 'sales', name: 'Sales', count: 5, scope: 'shared', owner: 'Sarah Kim', ownerColor: '#2F54C8', apps: ['logos:airtable', 'logos:google-calendar'], papers: ['yellow'] },
-  { id: 'ops', name: 'Operations', count: 2, scope: 'personal', owner: 'Personal', ownerColor: '#8A8A8A', apps: ['logos:google-drive-2020'], papers: ['white'] },
+  { id: 'ops', name: 'Operations', count: 2, scope: 'personal', owner: 'Personal', ownerColor: '#8A8A8A', apps: ['thesvg-color:google-drive-2026'], papers: ['white'] },
   { id: 'dev', name: 'Engineering', count: 7, scope: 'team', owner: 'Acme Inc.', ownerColor: '#2F54C8', apps: ['logos:github-icon', 'logos:webhooks'], papers: ['white'] },
   { id: 'ai', name: 'AI Content', count: 3, scope: 'shared', owner: 'Daniel R.', ownerColor: '#8A8A8A', apps: ['logos:openai-icon'], papers: ['yellow'] },
 ];

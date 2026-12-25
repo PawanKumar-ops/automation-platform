@@ -31,7 +31,7 @@ const APPS: { name: string; icon: Icon; tasks: number }[] = [
     { name: 'Slack', icon: 'logos:slack-icon', tasks: 141 },
     { name: 'Notion', icon: 'logos:notion-icon', tasks: 96 },
     { name: 'Google Calendar', icon: 'logos:google-calendar', tasks: 74 },
-    { name: 'Google Drive', icon: 'logos:google-drive-2020', tasks: 58 },
+    { name: 'Google Drive', icon: 'thesvg-color:google-drive-2026', tasks: 58 },
     { name: 'GitHub', icon: 'logos:github-icon', tasks: 43 },
     { name: 'Figma', icon: 'logos:figma', tasks: 27 },
     { name: 'Discord', icon: 'logos:discord-icon', tasks: 21 },

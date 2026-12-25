@@ -29,7 +29,7 @@ const PROMPT_HEIGHT = 150;
 
 type IconName = `${string}:${string}`;
 
-type Template = {
+export type Template = {
     id: string;
     title: string;
     description: string;
@@ -74,7 +74,7 @@ const TEMPLATES: Template[] = [
         title: 'Transcribe audio files from Google Drive using OpenAI Whisper',
         description:
             'Easily transcribe audio files stored on Google Drive with OpenAI Whisper, automate transcription, store on a Google Doc and instantly share it.',
-        icons: ['logos:google-drive-2020', 'logos:openai-icon', 'logos:google-gmail'],
+        icons: ['thesvg-color:google-drive-2026', 'logos:openai-icon', 'logos:google-gmail'],
         tint: '#E9EEEA',
         used: '2117',
     },
@@ -242,7 +242,7 @@ function IconStack({ icons, size = 30 }: { icons: IconName[]; size?: number }) {
     );
 }
 
-function TemplateCard({
+export function TemplateCard({
     card,
     width,
     dark,
