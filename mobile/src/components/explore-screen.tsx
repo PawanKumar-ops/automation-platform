@@ -10,7 +10,7 @@ import { useAuth } from '@/auth/auth-context';
 import { AiMark } from '@/components/ai-mark';
 
 import { BOTTOM_NAV_SPACE, BottomNav } from '@/components/bottom-nav';
-import { Template, TemplateCard } from '@/components/dashboard';
+import { Template, TemplateCard } from '@/components/template-card';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { Fonts } from '@/constants/theme';
 
