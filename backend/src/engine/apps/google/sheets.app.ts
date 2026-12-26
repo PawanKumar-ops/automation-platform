@@ -348,7 +348,7 @@ export const sheetsApp: AppDefinition = {
   key: 'google_sheets',
   name: 'Google Sheets',
   description: 'Watch spreadsheets for new rows and add or update rows.',
-  icon: 'simple-icons:googlesheets',
+  icon: 'thesvg-color:google-sheets-2026',
   category: 'Productivity',
   auth: { type: 'oauth2', provider: GOOGLE_PROVIDER, scopes: [GOOGLE_SCOPES.drive, GOOGLE_SCOPES.sheets] },
   triggers: [

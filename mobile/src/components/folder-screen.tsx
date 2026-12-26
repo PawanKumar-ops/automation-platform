@@ -10,9 +10,9 @@ import { useAuth } from '@/auth/auth-context';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { Fonts } from '@/constants/theme';
 
-type Icon = `${string}:${string}`;
+export type Icon = `${string}:${string}`;
 type Status = 'live' | 'draft' | 'stopped' | 'error';
-type Zap = { id: string; name: string; icons: Icon[]; status: Status; meta: string; runs?: string; owner: string };
+export type Zap = { id: string; name: string; icons: Icon[]; status: Status; meta: string; runs?: string; owner: string };
 
 const INK = '#111111';
 const SURFACE = '#F5F5F5';
@@ -75,8 +75,8 @@ const ACCOUNTS = [
   { key: 'Side Projects', hint: 'Workspace · 3 members', icon: 'lucide:rocket' as Icon },
 ];
 
-type MenuItem = { label: string; icon: Icon; onPress: () => void; destructive?: boolean; divider?: boolean };
-type Anchor = { top?: number; bottom?: number; right: number };
+export type MenuItem = { label: string; icon: Icon; onPress: () => void; destructive?: boolean; divider?: boolean };
+export type Anchor = { top?: number; bottom?: number; right: number };
 type Dialog = { kind: 'rename' | 'delete' | 'move' | 'owner' | 'copy'; ids: string[] } | null;
 
 let seq = 0;
@@ -330,7 +330,7 @@ function IconStack({ icons, size = 38 }: { icons: Icon[]; size?: number }) {
   </View>;
 }
 
-function ZapCard({ zap, selecting, selected, onPress, onLongPress, onMore }: {
+export function ZapCard({ zap, selecting, selected, onPress, onLongPress, onMore }: {
   zap: Zap; selecting: boolean; selected: boolean; onPress: () => void; onLongPress: () => void; onMore: (x: number, y: number, w: number, h: number) => void;
 }) {
   const live = zap.status === 'live';
@@ -365,7 +365,7 @@ function ZapCard({ zap, selecting, selected, onPress, onLongPress, onMore }: {
 }
 
 /** Frosted dropdown matching the Workflows and Activity menus; closes on any outside tap. */
-function ContextMenu({ items, anchor, onClose, checked }: { items: MenuItem[]; anchor: Anchor; onClose: () => void; checked?: string }) {
+export function ContextMenu({ items, anchor, onClose, checked }: { items: MenuItem[]; anchor: Anchor; onClose: () => void; checked?: string }) {
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.spring(anim, { damping: 20, mass: 0.7, stiffness: 320, toValue: 1, useNativeDriver: NATIVE }).start();

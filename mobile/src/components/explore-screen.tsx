@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
 const HINTS = ['Turn an idea into a workflow', 'Tell me what to automate', 'Describe it, I will build it', 'What should run on its own?'];
 
 /** AI prompt: clean field with one continuous gradient outline (canvas AI drawer palette) whose colours slowly rotate. */
-function AiPrompt({ onSend, inputRef, onTouchInside }: { onSend: () => void; inputRef: RefObject<TextInput | null>; onTouchInside: () => void }) {
+export function AiPrompt({ onSend, inputRef, onTouchInside, minHeight }: { onSend: () => void; inputRef: RefObject<TextInput | null>; onTouchInside: () => void; minHeight?: number }) {
   const [value, setValue] = useState('');
   const [focused, setFocused] = useState(false);
   const [hint, setHint] = useState(0);
@@ -329,14 +329,14 @@ function AiPrompt({ onSend, inputRef, onTouchInside }: { onSend: () => void; inp
       </Defs>
       <Rect fill="none" height={h - 1.5} rx={21.25} stroke="url(#ai-outline)" strokeWidth={1.5} width={w - 1.5} x={0.75} y={0.75} />
     </Svg> : null}
-    <View style={styles.aiField}>
+    <View style={[styles.aiField, minHeight ? { minHeight } : null]}>
       {!value && !focused ? <View pointerEvents="none" style={styles.aiHintRow}>
         <Text numberOfLines={1} style={styles.aiHint}>{typed}</Text>
         <Animated.View style={[styles.aiCaret, { opacity: caret }]} />
       </View> : null}
       <TextInput ref={inputRef} accessibilityLabel="Describe a workflow to build" cursorColor={INK} multiline onBlur={() => setFocused(false)} onChangeText={setValue}
         onFocus={() => setFocused(true)} placeholder={focused ? 'Describe your workflow' : ''} placeholderTextColor="#A0A0A5"
-        selectionColor={SELECTION} style={styles.aiInput} value={value} />
+        selectionColor={SELECTION} style={[styles.aiInput, minHeight ? { minHeight } : null]} value={value} />
     </View>
     <View style={styles.aiFoot}>
       <AiMark animated={false} size={18} />

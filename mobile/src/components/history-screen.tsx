@@ -324,7 +324,7 @@ export function HistoryScreen() {
           selected={selected.has(item.id)} selecting={selecting} />}
         renderSectionHeader={({ section }) => <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>{section.title}</Text>
-          <Text style={styles.sectionCount}>{section.data.length}</Text>
+          <Text style={styles.sectionCount}>{section.data.length} {section.data.length === 1 ? 'run' : 'runs'}</Text>
         </View>}
         sections={sections}
         showsVerticalScrollIndicator={false}
@@ -413,7 +413,6 @@ function RunRow({ run, apps, onPress, onLongPress, selected, selecting }: {
   const keys = [...new Set(run.steps.map((step) => step.app).filter(Boolean))];
   const icons = keys.map((key) => apps[key]?.icon).filter(Boolean) as Icon[];
   const names = keys.map((key) => apps[key]?.name ?? prettyOperation(key));
-  const appLabel = names.length > 2 ? `${names.slice(0, 2).join(' → ')} +${names.length - 2}` : names.join(' → ');
   return <Pressable accessibilityHint={selecting ? undefined : 'Opens run details. Long press to select.'} accessibilityLabel={`${run.workflowName}, ${tone.label}${names.length ? `, ${names.join(', ')}` : ''}`}
     accessibilityRole={selecting ? 'checkbox' : 'button'} accessibilityState={selecting ? { checked: selected } : undefined}
     delayLongPress={320} onLongPress={onLongPress} onPress={onPress}
@@ -424,7 +423,7 @@ function RunRow({ run, apps, onPress, onLongPress, selected, selecting }: {
       <View style={styles.cardMetaRow}>
         {state === 'running' ? <View style={styles.runDot} /> : <View style={[styles.statusDot, { backgroundColor: tone.color }]} />}
         <Text style={[styles.cardStatus, { color: tone.color }]}>{state === 'running' ? 'Running' : tone.label}</Text>
-        <Text numberOfLines={1} style={styles.cardMeta}> · {time(run.createdAt)}{appLabel ? ` · ${appLabel}` : ''}{run.manual ? ' · Manual' : ''}</Text>
+        <Text numberOfLines={1} style={styles.cardMeta}> · {time(run.createdAt)}</Text>
       </View>
       {run.error ? <Text numberOfLines={1} style={styles.cardError}>{run.error}</Text> : null}
     </View>
@@ -902,9 +901,9 @@ const styles = StyleSheet.create({
   searchInput: { ...t, flex: 1, fontSize: 15.5, height: '100%', letterSpacing: -0.1, outlineStyle: 'none' } as object,
   searchClear: { alignItems: 'center', backgroundColor: '#B8B8B8', borderRadius: 9, height: 18, justifyContent: 'center', width: 18 },
 
-  sectionHead: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 10, marginTop: 24, paddingHorizontal: 2 },
-  sectionTitle: { ...t, fontSize: 14.5, fontWeight: '600', letterSpacing: -0.25 },
-  sectionCount: { ...t, backgroundColor: '#EDEDEF', borderRadius: 6, color: '#3A3A3C', fontSize: 11.5, fontWeight: '600', minWidth: 22, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, textAlign: 'center' },
+  sectionHead: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, marginTop: 22, paddingHorizontal: 2 },
+  sectionTitle: { ...t, fontSize: 17, fontWeight: '650' as '600', letterSpacing: -0.3 },
+  sectionCount: { ...t, color: MUTED, fontSize: 13 },
   // Run cards mirror the folder page zap cards.
   card: { alignItems: 'center', backgroundColor: SURFACE, borderColor: 'transparent', borderRadius: 20, borderWidth: 1.5, flexDirection: 'row', gap: 12, marginBottom: 8, minHeight: 72, paddingLeft: 12, paddingRight: 12, paddingVertical: 12 },
   cardPressed: { backgroundColor: '#EFEFF1' },

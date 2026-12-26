@@ -524,7 +524,7 @@ function PaperArt({ p, glyph }: { p: Placed; glyph: boolean }) {
   );
 }
 
-function FolderArt({ id, papers, width }: { id: string; papers: Paper[]; width: number }) {
+export function FolderArt({ id, papers, width }: { id: string; papers: Paper[]; width: number }) {
   const placed = placements(papers);
   const clip = `front-${id}`;
   const blur = `blur-${id}`;

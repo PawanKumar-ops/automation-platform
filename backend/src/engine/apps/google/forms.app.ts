@@ -17,7 +17,7 @@ export const formsApp: AppDefinition = {
   key: 'google_forms',
   name: 'Google Forms',
   description: 'Watch forms for new responses and create forms.',
-  icon: 'simple-icons:googleforms',
+  icon: 'thesvg-color:google-forms-2026',
   category: 'Productivity',
   auth: { type: 'oauth2', provider: GOOGLE_PROVIDER, scopes: [GOOGLE_SCOPES.formsBody, GOOGLE_SCOPES.formsResponses] },
   triggers: [

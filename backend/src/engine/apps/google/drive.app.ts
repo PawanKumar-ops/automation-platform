@@ -39,7 +39,7 @@ export const driveApp: AppDefinition = {
   key: 'google_drive',
   name: 'Google Drive',
   description: 'Watch Drive for new files and create files or folders.',
-  icon: 'logos:google-drive',
+  icon: 'thesvg-color:google-drive-2026',
   category: 'Storage',
   auth: { type: 'oauth2', provider: GOOGLE_PROVIDER, scopes: [GOOGLE_SCOPES.drive] },
   triggers: [
