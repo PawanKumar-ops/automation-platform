@@ -49,7 +49,7 @@ function editedAgo(iso: string) {
 }
 
 /** First two distinct apps along the flow, starting from the trigger. */
-function topApps(workflow: Workflow): IconName[] {
+export function topApps(workflow: Workflow): IconName[] {
     const nodes = (workflow.canvas?.nodes ?? []) as { key: string; parent: string | null; icon?: IconName }[];
     const ordered: typeof nodes = [];
     const queue = nodes.filter((n) => !n.parent);

@@ -197,6 +197,17 @@ export class WorkflowsService {
     return run ? presentRun(run) : null;
   }
 
+  /** Deletes one finished run from history. Works for runs of deleted workflows too, since ownership is checked on the run. */
+  async removeRun(userId: string, id: string, runId: string) {
+    if (!isValidObjectId(id) || !isValidObjectId(runId)) throw new NotFoundException('Run not found');
+    const owner = { _id: new Types.ObjectId(runId), workflowId: new Types.ObjectId(id), userId: new Types.ObjectId(userId) };
+    const run = await this.runs.findOne(owner).select('status').lean().exec();
+    if (!run) throw new NotFoundException('Run not found');
+    if (run.status === 'queued' || run.status === 'running') throw new BadRequestException('Wait for this run to finish before deleting it.');
+    await this.runs.deleteOne(owner).exec();
+    return { id: runId, deleted: true };
+  }
+
   /** Lightweight status used by clients waiting for a manual run to finish. */
   async getRunStatus(userId: string, id: string, runId: string) {
     if (!isValidObjectId(id) || !isValidObjectId(runId)) throw new NotFoundException('Run not found');

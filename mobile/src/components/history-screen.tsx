@@ -15,6 +15,8 @@ import {
 } from '@/auth/auth-api';
 import { useAuth } from '@/auth/auth-context';
 import { IconifyIcon } from '@/components/iconify-icon';
+import { topApps } from '@/components/dashboard';
+import { ConfirmDialog, ContextMenu, MenuItem } from '@/components/folder-screen';
 import { Fonts } from '@/constants/theme';
 
 type Icon = `${string}:${string}`;
@@ -170,6 +172,9 @@ export function HistoryScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [replaying, setReplaying] = useState(false);
   const [toast, setToast] = useState('');
+  const [menu, setMenu] = useState<{ items: MenuItem[]; anchor: { top?: number; bottom?: number; right: number } } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<HistoryRun | null>(null);
+  const { height: winH, width: winW } = useWindowDimensions();
   const request = useRef(0);
   const selecting = selected.size > 0;
 
@@ -183,6 +188,7 @@ export function HistoryScreen() {
   }, [selected.size]);
 
   useEffect(() => { workflowsApi.list().then(setWorkflows).catch(() => undefined); }, []);
+  const workflowIcons = useMemo(() => Object.fromEntries(workflows.map((w) => [w.id, topApps(w) as Icon[]])), [workflows]);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 300);
     return () => clearTimeout(timer);
@@ -256,6 +262,26 @@ export function HistoryScreen() {
     void load('silent');
   };
 
+  const deleteRun = async (run: HistoryRun) => {
+    try {
+      await workflowsApi.deleteRun(run.workflowId, run.id);
+      setPage((prev) => (prev ? { ...prev, runs: prev.runs.filter((r) => r.id !== run.id) } : prev));
+      showToast('Run deleted');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete this run.');
+    }
+  };
+  const openRunMenu = (run: HistoryRun, x: number, y: number, w: number, h: number) => {
+    const state = runState(run);
+    const deleted = run.workflowName === 'Deleted workflow';
+    const right = Math.max(16, winW - (x + w));
+    const items: MenuItem[] = [{ label: 'View details', icon: 'lucide:file-text', onPress: () => setOpenRun(run) }];
+    if (!deleted && state !== 'running') items.push({ label: 'Replay', icon: 'lucide:rotate-ccw', onPress: () => void replay([run]) });
+    if (!deleted) items.push({ label: 'Open workflow', icon: 'lucide:square-pen', onPress: () => router.push({ pathname: '/canvas', params: { workflowId: run.workflowId } }) });
+    if (state !== 'running') items.push({ label: 'Delete', icon: 'lucide:trash-2', destructive: true, divider: true, onPress: () => setConfirmDelete(run) });
+    setMenu({ items, anchor: y + h + 230 > winH ? { bottom: winH - y + 6, right } : { top: y + h + 6, right } });
+  };
+
   const sections = useMemo(() => {
     const groups: { title: string; data: HistoryRun[] }[] = [];
     for (const run of page?.runs ?? []) {
@@ -319,12 +345,12 @@ export function HistoryScreen() {
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl onRefresh={() => void load('refresh')} refreshing={refreshing} tintColor={INK} />}
-        renderItem={({ item }) => <RunRow apps={apps} run={item}
+        renderItem={({ item }) => <RunRow apps={apps} run={item} workflowIcons={workflowIcons[item.workflowId]} onMore={(x, y, w, h) => openRunMenu(item, x, y, w, h)}
           onLongPress={() => toggleSelect(item)} onPress={() => (selecting ? toggleSelect(item) : setOpenRun(item))}
           selected={selected.has(item.id)} selecting={selecting} />}
         renderSectionHeader={({ section }) => <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>{section.title}</Text>
-          <Text style={styles.sectionCount}>{section.data.length} {section.data.length === 1 ? 'run' : 'runs'}</Text>
+          <Text style={styles.sectionCount}>{section.data.length}</Text>
         </View>}
         sections={sections}
         showsVerticalScrollIndicator={false}
@@ -382,6 +408,9 @@ export function HistoryScreen() {
       </View> : null}
 
       {filterOpen ? <FilterSheet apps={apps} onApply={setFilters} onClose={() => setFilterOpen(false)} value={filters} workflows={workflows} /> : null}
+      {menu ? <ContextMenu anchor={menu.anchor} items={menu.items} onClose={() => setMenu(null)} /> : null}
+      {confirmDelete ? <ConfirmDialog action="Delete" message={`This run of “${confirmDelete.workflowName}” and its data will be removed from history. This can’t be undone.`}
+        onClose={() => setConfirmDelete(null)} onConfirm={() => void deleteRun(confirmDelete)} title="Delete run?" /> : null}
       {openRun ? <RunDetailSheet apps={apps} onClose={() => setOpenRun(null)} onReplay={(run) => { setOpenRun(null); void replay([run]); }} run={openRun} /> : null}
     </View>
   );
@@ -404,14 +433,17 @@ function IconStack({ icons, size = 38 }: { icons: Icon[]; size?: number }) {
   </View>;
 }
 
-function RunRow({ run, apps, onPress, onLongPress, selected, selecting }: {
-  run: HistoryRun; apps: Record<string, { icon: Icon; name: string }>; onPress: () => void; onLongPress: () => void; selected: boolean; selecting: boolean;
+function RunRow({ run, apps, workflowIcons, onMore, onPress, onLongPress, selected, selecting }: {
+  run: HistoryRun; workflowIcons?: Icon[]; onMore: (x: number, y: number, w: number, h: number) => void; apps: Record<string, { icon: Icon; name: string }>; onPress: () => void; onLongPress: () => void; selected: boolean; selecting: boolean;
 }) {
   const state = runState(run);
   const tone = STATUS[state];
   // Apps the run touched, in step order (trigger first), without repeats.
   const keys = [...new Set(run.steps.map((step) => step.app).filter(Boolean))];
-  const icons = keys.map((key) => apps[key]?.icon).filter(Boolean) as Icon[];
+  const stepIcons = keys.map((key) => apps[key]?.icon).filter(Boolean) as Icon[];
+  // Same two icons Home shows for this workflow, so the run is recognisable at a glance.
+  const icons = workflowIcons ?? stepIcons;
+  const more = useRef<View>(null);
   const names = keys.map((key) => apps[key]?.name ?? prettyOperation(key));
   return <Pressable accessibilityHint={selecting ? undefined : 'Opens run details. Long press to select.'} accessibilityLabel={`${run.workflowName}, ${tone.label}${names.length ? `, ${names.join(', ')}` : ''}`}
     accessibilityRole={selecting ? 'checkbox' : 'button'} accessibilityState={selecting ? { checked: selected } : undefined}
@@ -427,7 +459,11 @@ function RunRow({ run, apps, onPress, onLongPress, selected, selecting }: {
       </View>
       {run.error ? <Text numberOfLines={1} style={styles.cardError}>{run.error}</Text> : null}
     </View>
-    {selecting ? <View style={[styles.check, selected && styles.checkOn]}>{selected ? <IconifyIcon color="#FFFFFF" name="lucide:check" size={14} /> : null}</View> : null}
+    {selecting ? <View style={[styles.check, selected && styles.checkOn]}>{selected ? <IconifyIcon color="#FFFFFF" name="lucide:check" size={14} /> : null}</View>
+      : <Pressable accessibilityLabel={`More actions for ${run.workflowName}`} hitSlop={8} onPress={() => more.current?.measureInWindow(onMore)} ref={more}
+        style={({ pressed }) => [styles.more, pressed && styles.morePressed]}>
+        <IconifyIcon color="#6E6E73" name="lucide:ellipsis-vertical" size={17} />
+      </Pressable>}
   </Pressable>;
 }
 
@@ -901,11 +937,13 @@ const styles = StyleSheet.create({
   searchInput: { ...t, flex: 1, fontSize: 15.5, height: '100%', letterSpacing: -0.1, outlineStyle: 'none' } as object,
   searchClear: { alignItems: 'center', backgroundColor: '#B8B8B8', borderRadius: 9, height: 18, justifyContent: 'center', width: 18 },
 
-  sectionHead: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, marginTop: 22, paddingHorizontal: 2 },
-  sectionTitle: { ...t, fontSize: 17, fontWeight: '650' as '600', letterSpacing: -0.3 },
-  sectionCount: { ...t, color: MUTED, fontSize: 13 },
+  sectionHead: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 10, marginTop: 24, paddingHorizontal: 2 },
+  sectionTitle: { ...t, fontSize: 14.5, fontWeight: '600', letterSpacing: -0.25 },
+  sectionCount: { ...t, backgroundColor: '#EDEDEF', borderRadius: 6, color: '#3A3A3C', fontSize: 11.5, fontWeight: '600', minWidth: 22, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, textAlign: 'center' },
   // Run cards mirror the folder page zap cards.
-  card: { alignItems: 'center', backgroundColor: SURFACE, borderColor: 'transparent', borderRadius: 20, borderWidth: 1.5, flexDirection: 'row', gap: 12, marginBottom: 8, minHeight: 72, paddingLeft: 12, paddingRight: 12, paddingVertical: 12 },
+  card: { alignItems: 'center', backgroundColor: SURFACE, borderColor: 'transparent', borderRadius: 20, borderWidth: 1.5, flexDirection: 'row', gap: 12, marginBottom: 8, minHeight: 72, paddingLeft: 12, paddingRight: 8, paddingVertical: 12 },
+  more: { alignItems: 'center', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
+  morePressed: { backgroundColor: 'rgba(17,17,17,0.06)' },
   cardPressed: { backgroundColor: '#EFEFF1' },
   cardOn: { backgroundColor: '#EEF3FE', borderColor: '#CBDBFB' },
   iconStack: { alignItems: 'center', flexDirection: 'row' },

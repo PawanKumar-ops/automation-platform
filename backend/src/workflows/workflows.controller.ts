@@ -80,6 +80,11 @@ export class WorkflowsController {
     return this.workflows.replayRun(user.userId, id, runId);
   }
 
+  @Delete(':id/runs/:runId')
+  removeRun(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string, @Param('runId') runId: string) {
+    return this.workflows.removeRun(user.userId, id, runId);
+  }
+
   @Get(':id/runs/:runId/status')
   runStatus(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string, @Param('runId') runId: string) {
     return this.workflows.getRunStatus(user.userId, id, runId);

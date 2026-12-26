@@ -268,6 +268,9 @@ export const workflowsApi = {
   replay: (id: string, runId: string) => api<WorkflowRun>(
     `/workflows/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/replay`, { method: 'POST' }, true,
   ),
+  deleteRun: (id: string, runId: string) => api<{ id: string; deleted: boolean }>(
+    `/workflows/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }, true,
+  ),
   runStatus: (id: string, runId: string) => api<WorkflowRun>(
     `/workflows/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/status`, {}, true,
   ),
