@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useWindowDimensions,
-  ActivityIndicator, Animated, BackHandler, Easing, Modal, PanResponder, Platform, Pressable, RefreshControl, ScrollView,
+  ActivityIndicator, Animated, BackHandler, Easing, Modal, PanResponder, Platform, Pressable, RefreshControl, ScrollView, SectionList,
   Keyboard, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
@@ -357,7 +357,7 @@ export function HistoryScreen() {
     <View onTouchStart={blurSearch} style={historyStyles.screen}>
       <BlurTargetView ref={blurTarget} style={historyStyles.screen}>
       <Animated.SectionList
-        ListEmptyComponent={loading ? <View style={historyStyles.state}><ActivityIndicator color={INK} /></View>
+        ListEmptyComponent={loading ? <HistorySkeleton rows={6} />
           : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => void load('initial')} text={error} title="Couldn’t load history" />
           : active || debounced ? <EmptyState action="Clear filters" icon="lucide:search-x" onAction={() => { setFilters(NO_FILTERS); setSearch(''); }} text="No runs match. Try a wider date range or another workflow." title="No matching runs" />
           : <EmptyState icon="lucide:history" text="Each time one of your workflows runs, it shows up here with its data and result." title="No runs yet" />}
@@ -446,6 +446,151 @@ export function HistoryScreen() {
   );
 }
 
+/**
+ * Execution history for a single workflow, shown as a floating sheet over the canvas.
+ * Reuses the History screen's rows, sections, search, details, menu and states.
+ */
+export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { workflowId?: string; workflowName?: string; onClose: () => void }) {
+  const apps = useAppCatalog();
+  const { user } = useAuth();
+  const { height: winH, width: winW } = useWindowDimensions();
+  const [page, setPage] = useState<HistoryPage | null>(null);
+  const [loading, setLoading] = useState(Boolean(workflowId));
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [openRun, setOpenRun] = useState<HistoryRun | null>(null);
+  const [menu, setMenu] = useState<{ items: MenuItem[]; anchor: { top?: number; bottom?: number; right: number } } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<HistoryRun | null>(null);
+  const [toast, setToast] = useState('');
+  const request = useRef(0);
+  const workflowQuery = useQuery({ queryKey: queryKeys.workflows(user?.id), queryFn: () => workflowsApi.list(), enabled: Boolean(user?.id) });
+  const icons = useMemo(() => {
+    const w = workflowQuery.data?.find((x) => x.id === workflowId);
+    return w ? (topApps(w) as Icon[]) : undefined;
+  }, [workflowQuery.data, workflowId]);
+
+  const query = useMemo<HistoryQuery>(() => ({ workflowIds: workflowId, limit: PAGE_SIZE }), [workflowId]);
+
+  const load = useCallback(async (mode: 'initial' | 'refresh' | 'silent' = 'initial') => {
+    if (!workflowId) return;
+    const mine = ++request.current;
+    if (mode === 'initial') setLoading(true);
+    if (mode === 'refresh') setRefreshing(true);
+    try {
+      const next = await workflowsApi.history(query);
+      if (mine !== request.current) return;
+      setPage(next); setError('');
+    } catch (caught) {
+      if (mine === request.current && mode !== 'silent') setError(caught instanceof Error ? caught.message : 'History could not be loaded.');
+    } finally {
+      if (mine === request.current) { setLoading(false); setRefreshing(false); }
+    }
+  }, [query, workflowId]);
+  useEffect(() => { void load('initial'); }, [load]);
+
+  const hasRunning = page?.runs.some((run) => runState(run) === 'running') ?? false;
+  useEffect(() => {
+    if (!hasRunning) return;
+    const timer = setInterval(() => void load('silent'), POLL_MS);
+    return () => clearInterval(timer);
+  }, [hasRunning, load]);
+
+  const loadMore = async () => {
+    if (!page?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    const mine = request.current;
+    try {
+      const next = await workflowsApi.history({ ...query, before: page.nextCursor });
+      if (mine !== request.current) return;
+      setPage((prev) => (prev ? { ...next, runs: [...prev.runs, ...next.runs.filter((run) => !prev.runs.some((p) => p.id === run.id))] } : next));
+    } catch { /* keep what is shown */ } finally { setLoadingMore(false); }
+  };
+
+  const showToast = (message: string) => { setToast(message); setTimeout(() => setToast(''), 2600); };
+  const replay = async (run: HistoryRun) => {
+    try { await workflowsApi.replay(run.workflowId, run.id); showToast('Replay started'); } catch (caught) {
+      showToast(caught instanceof Error ? caught.message : 'Replay failed.');
+    }
+    void load('silent');
+  };
+  const reconcile = async (run: HistoryRun, action: 'mark_failed' | 'retry_step') => {
+    try { await workflowsApi.reconcileRun(run.workflowId, run.id, action); showToast(action === 'retry_step' ? 'Step queued to retry' : 'Run marked failed'); } catch (caught) {
+      showToast(caught instanceof Error ? caught.message : 'Could not update run.');
+    }
+    void load('silent');
+  };
+  const deleteRun = async (run: HistoryRun) => {
+    try {
+      await workflowsApi.deleteRun(run.workflowId, run.id);
+      setPage((prev) => (prev ? { ...prev, runs: prev.runs.filter((r) => r.id !== run.id) } : prev));
+      showToast('Run deleted');
+    } catch (caught) { showToast(caught instanceof Error ? caught.message : 'Could not delete this run.'); }
+  };
+  const openRunMenu = (run: HistoryRun, x: number, y: number, w: number, h: number) => {
+    const state = runState(run);
+    const right = Math.max(16, winW - (x + w));
+    const items: MenuItem[] = [{ label: 'View details', icon: 'lucide:file-text', onPress: () => setOpenRun(run) }];
+    if (state !== 'running') items.push({ label: 'Replay', icon: 'lucide:rotate-ccw', onPress: () => void replay(run) });
+    if (state !== 'running') items.push({ label: 'Delete', icon: 'lucide:trash-2', destructive: true, divider: true, onPress: () => setConfirmDelete(run) });
+    setMenu({ items, anchor: y + h + 200 > winH ? { bottom: winH - y + 6, right } : { top: y + h + 6, right } });
+  };
+
+  const sections = useMemo(() => {
+    const groups: { title: string; data: HistoryRun[] }[] = [];
+    for (const run of page?.runs ?? []) {
+      const title = dayLabel(run.createdAt);
+      const last = groups[groups.length - 1];
+      if (last?.title === title) last.data.push(run); else groups.push({ title, data: [run] });
+    }
+    return groups;
+  }, [page]);
+
+  return <Sheet onClose={onClose} style={drawerStyles.frame}>
+    {() => <View style={{ flex: 1 }}>
+      <SheetHeader title="History" />
+      <SectionList
+        ListEmptyComponent={!workflowId ? <EmptyState icon="lucide:history" text="Save this workflow to start recording its runs here." title="No runs yet" />
+          : loading ? <HistorySkeleton firstMarginTop={8} />
+          : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => void load('initial')} text={error} title="Couldn’t load history" />
+          : <EmptyState icon="lucide:history" text="Each time this workflow runs, it shows up here with its data and result." title="No runs yet" />}
+        ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 20 }}><ActivityIndicator color={INK} /></View> : null}
+        contentContainerStyle={{ paddingTop: 4, paddingBottom: 12 }}
+        keyExtractor={(run) => run.id}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        onEndReached={() => void loadMore()}
+        onEndReachedThreshold={0.4}
+        refreshControl={workflowId ? <RefreshControl onRefresh={() => void load('refresh')} refreshing={refreshing} tintColor={INK} /> : undefined}
+        renderItem={({ item }) => <RunRow apps={apps} run={item} workflowIcons={icons} onMore={(x, y, w, h) => openRunMenu(item, x, y, w, h)}
+          onLongPress={() => setOpenRun(item)} onPress={() => setOpenRun(item)} selected={false} selecting={false} />}
+        renderSectionHeader={({ section }) => <View style={[historyStyles.sectionHead, drawerStyles.sectionHead, section === sections[0] && { marginTop: 8 }]}>
+          <Text style={historyStyles.sectionTitle}>{section.title}</Text>
+          <Text style={historyStyles.sectionCount}>{section.data.length}</Text>
+        </View>}
+        sections={sections}
+        showsVerticalScrollIndicator={false}
+        stickySectionHeadersEnabled={false}
+        style={drawerStyles.list}
+      />
+      {toast ? <View pointerEvents="none" style={[historyStyles.toast, { bottom: 8 }]}><Text style={historyStyles.toastText}>{toast}</Text></View> : null}
+      {menu ? <ContextMenu anchor={menu.anchor} items={menu.items} onClose={() => setMenu(null)} /> : null}
+      {confirmDelete ? <ConfirmDialog action="Delete" message={`This run of “${confirmDelete.workflowName}” and its data will be removed from history. This can’t be undone.`}
+        onClose={() => setConfirmDelete(null)} onConfirm={() => void deleteRun(confirmDelete)} title="Delete run?" /> : null}
+      {openRun ? <RunDetailSheet apps={apps} onClose={() => setOpenRun(null)}
+        onReconcile={(run, action) => { setOpenRun(null); void reconcile(run, action); }}
+        onReplay={(run) => { setOpenRun(null); void replay(run); }} run={openRun} /> : null}
+    </View>}
+  </Sheet>;
+}
+
+// Same frame as the step configuration drawer: 8px inset, 32px corners, 16px sides.
+const drawerStyles = StyleSheet.create({
+  frame: { borderRadius: 32, height: '78%', left: 8, maxHeight: undefined, paddingBottom: 14, paddingHorizontal: 16, right: 8, overflow: 'hidden' },
+  sectionHead: { marginTop: 20, marginBottom: 8 },
+  list: { flex: 1, marginHorizontal: -16, paddingHorizontal: 16 },
+});
+
 function StatusBadge({ run }: { run: WorkflowRun }) {
   const state = STATUS[runState(run)];
   return <View style={[historyStyles.badge, { backgroundColor: state.bg }]}>
@@ -455,12 +600,46 @@ function StatusBadge({ run }: { run: WorkflowRun }) {
 }
 
 /** Two-app stack, same as the folder page zap cards. */
-function IconStack({ icons, size = 38 }: { icons: Icon[]; size?: number }) {
+function IconStack({ icons, size = 38, status }: { icons: Icon[]; size?: number; status?: 'succeeded' | 'failed' }) {
+  const badge = 16;
   return <View style={historyStyles.iconStack}>
     {icons.slice(0, 2).map((icon, i) => <View key={`${icon}-${i}`} style={[historyStyles.appIcon, { borderRadius: size / 2, height: size, width: size }, i > 0 && { marginLeft: -9 }]}>
       <IconifyIcon color={icon === 'lucide:zap' ? MUTED : undefined} name={icon} size={Math.round(size * 0.5)} />
     </View>)}
+    {/* One badge for the whole stack, tucked into its bottom-right like Linked apps. */}
+    {status ? <View accessibilityLabel={status === 'succeeded' ? 'Succeeded' : 'Failed'} style={[historyStyles.stackBadge, { backgroundColor: status === 'succeeded' ? '#1F8A5B' : '#D93D42', borderRadius: badge / 2, height: badge, width: badge }]}>
+      <IconifyIcon color="#FFFFFF" name={status === 'succeeded' ? 'lucide:check' : 'lucide:x'} size={10} />
+    </View> : null}
   </View>;
+}
+
+/** Placeholder rows shaped like run cards, gently pulsing while history loads. */
+export function HistorySkeleton({ rows = 5, firstMarginTop = 24 }: { rows?: number; firstMarginTop?: number }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }),
+      Animated.timing(pulse, { toValue: 0, duration: 850, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] });
+  return <Animated.View accessibilityLabel="Loading history" accessibilityRole="progressbar" style={{ opacity }}>
+    <View style={[historyStyles.sectionHead, { marginTop: firstMarginTop }]}>
+      <View style={[historyStyles.skBar, { width: 64, height: 12 }]} />
+      <View style={[historyStyles.skBar, { width: 22, height: 16, borderRadius: 6 }]} />
+    </View>
+    {Array.from({ length: rows }, (_, i) => <View key={i} style={historyStyles.card}>
+      <View style={historyStyles.iconStack}>
+        <View style={historyStyles.skCircle} /><View style={[historyStyles.skCircle, { marginLeft: -9 }]} />
+      </View>
+      <View style={[historyStyles.cardCopy, { gap: 8 }]}>
+        <View style={[historyStyles.skBar, { width: `${[62, 48, 70, 55, 66][i % 5]}%` as `${number}%`, height: 13 }]} />
+        <View style={[historyStyles.skBar, { width: `${[34, 40, 28, 38, 30][i % 5]}%` as `${number}%`, height: 10 }]} />
+      </View>
+    </View>)}
+  </Animated.View>;
 }
 
 function RunRow({ run, apps, workflowIcons, onMore, onPress, onLongPress, selected, selecting }: {
@@ -479,7 +658,7 @@ function RunRow({ run, apps, workflowIcons, onMore, onPress, onLongPress, select
     accessibilityRole={selecting ? 'checkbox' : 'button'} accessibilityState={selecting ? { checked: selected } : undefined}
     delayLongPress={320} onLongPress={onLongPress} onPress={onPress}
     style={({ pressed }) => [historyStyles.card, selected && historyStyles.cardOn, pressed && !selected && historyStyles.cardPressed]}>
-    <IconStack icons={icons.length ? icons : ['lucide:zap']} />
+    <IconStack icons={icons.length ? icons : ['lucide:zap']} status={state === 'succeeded' || state === 'failed' ? state : undefined} />
     <View style={historyStyles.cardCopy}>
       <Text numberOfLines={1} style={historyStyles.cardName}>{run.workflowName}</Text>
       <View style={historyStyles.cardMetaRow}>
@@ -510,8 +689,8 @@ export function EmptyState({ icon, title, text, action, onAction }: { icon: Icon
 
 /** Floating card sheet, same shape as the canvas drawers. */
 /** Floating card sheet, same shape as the canvas drawers. Drag the top edge down to dismiss. */
-export function Sheet({ onClose, children, tall = false, height, onBack }: {
-  onClose: () => void; children: (close: () => void) => React.ReactNode; tall?: boolean; height?: number;
+export function Sheet({ onClose, children, tall = false, height, onBack, style }: {
+  onClose: () => void; children: (close: () => void) => React.ReactNode; tall?: boolean; height?: number; style?: object;
   /** Return true when the back press was handled inside the sheet (e.g. leaving a sub-page). */
   onBack?: () => boolean;
 }) {
@@ -543,7 +722,7 @@ export function Sheet({ onClose, children, tall = false, height, onBack }: {
     <Animated.View style={[historyStyles.scrim, { opacity: Animated.multiply(anim.interpolate({ inputRange: [0, 1], outputRange: [0, 0.42] }), drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.2], extrapolate: 'clamp' })) }]}>
       <Pressable accessibilityLabel="Close" onPress={close} style={{ flex: 1 }} />
     </Animated.View>
-    <Animated.View style={[historyStyles.sheet, tall && historyStyles.sheetTall, height ? { height } : null, { bottom: Math.max(insets.bottom, 8), transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [700, 0] }) }, { translateY: dragY }] }]}>
+    <Animated.View style={[historyStyles.sheet, tall && historyStyles.sheetTall, height ? { height } : null, style, { bottom: Math.max(insets.bottom, 8), transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [700, 0] }) }, { translateY: dragY }] }]}>
       <View {...pan.panHandlers} accessibilityHint="Drag down to close" style={historyStyles.grabberZone}><View style={historyStyles.grabber} /></View>
       {children(close)}
     </Animated.View>
@@ -991,6 +1170,9 @@ export const historyStyles = StyleSheet.create({
   cardPressed: { backgroundColor: '#EFEFF1' },
   cardOn: { backgroundColor: '#EEF3FE', borderColor: '#CBDBFB' },
   iconStack: { alignItems: 'center', flexDirection: 'row' },
+  stackBadge: { alignItems: 'center', borderColor: SURFACE, borderWidth: 2, bottom: -3, justifyContent: 'center', position: 'absolute', right: -3 },
+  skBar: { backgroundColor: '#E8E8EA', borderRadius: 5 },
+  skCircle: { backgroundColor: '#E8E8EA', borderColor: SURFACE, borderRadius: 19, borderWidth: 2, height: 38, width: 38 },
   appIcon: { alignItems: 'center', backgroundColor: '#FFFFFF', borderColor: SURFACE, borderWidth: 2, justifyContent: 'center' },
   cardCopy: { flex: 1, minWidth: 0 },
   cardName: { ...t, fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },

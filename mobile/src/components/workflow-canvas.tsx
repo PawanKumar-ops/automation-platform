@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 
 import { AiChatDrawer } from '@/components/ai-chat-drawer';
+import { WorkflowHistoryDrawer } from '@/components/history-screen';
 import { AiMark } from '@/components/ai-mark';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { PickerDrawer, type PickOption } from '@/components/folder-screen';
@@ -561,6 +562,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const [selected, setSelected] = useState<string | null>(null);
   const header = useHeaderMetrics();
   const [target, setTarget] = useState<DrawerTarget | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [folderPickerOptions, setFolderPickerOptions] = useState<PickOption[]>([]);
   const [folderPickerHandler, setFolderPickerHandler] = useState<((folderId?: string) => void) | null>(null);
@@ -1635,6 +1637,11 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
           ) : null}
 
           <View style={[styles.zoomBar, styles.zoomBarRest, { top: header.bottom }]}>
+            <Pressable accessibilityLabel="Execution history" accessibilityRole="button" onPress={() => setHistoryOpen(true)}
+              style={({ pressed }) => [styles.zoomBtn, pressed && { opacity: 0.6 }]}>
+              <IconifyIcon color="#1B1C1E" name="lucide:history" size={19} />
+            </Pressable>
+            <View style={styles.zoomDivider} />
             <Pressable accessibilityLabel="Zoom in" onPress={() => zoomBy(1.25)} style={styles.zoomBtn}>
               <IconifyIcon color="#1B1C1E" name="lucide:zoom-in" size={19} />
             </Pressable>
@@ -1710,6 +1717,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
         </View>
 
         {aiOpen ? <AiChatDrawer onClosed={() => setAiOpen(false)} /> : null}
+        {historyOpen ? <WorkflowHistoryDrawer onClose={() => setHistoryOpen(false)} workflowId={workflow?.id ?? workflowId} workflowName={name} /> : null}
 
         {menuOpen ? (
           <ContextMenu
@@ -2077,6 +2085,7 @@ const styles = StyleSheet.create({
   },
   emptyCtaText: { fontSize: 13.5, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.2 },
   zoomBarRest: {},
+  zoomDivider: { alignSelf: 'center', width: 20, height: StyleSheet.hairlineWidth, backgroundColor: '#D9D9D5' },
   zoomBtn: {
     width: 48,
     height: 48,
