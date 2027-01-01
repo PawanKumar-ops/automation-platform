@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Keyboard, PanResponder, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Share } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, BackHandler, Easing, Keyboard, PanResponder, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, Share } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
@@ -64,13 +64,13 @@ export function WorkflowsScreen() {
   };
 
   const queryClient = useQueryClient();
-  const folderQueryKey = queryKeys.folders(user?.id);
+  const folderQueryKey = useMemo(() => queryKeys.folders(user?.id), [user?.id]);
   const folderQuery = useQuery({ queryKey: folderQueryKey, queryFn: foldersApi.list, enabled: Boolean(user?.id) });
   const folderRows = folderQuery.data ?? [];
   const loading = folderQuery.isLoading;
   useEffect(() => { if (folderQuery.error) toast.error('Could not load folders'); }, [folderQuery.error, toast]);
-  useFocusEffect(useCallback(() => { void queryClient.refetchQueries({ queryKey: folderQueryKey, stale: true }); }, [queryClient, folderQueryKey]));
-  const all = folderRows.map((folder) => ({ id: folder.id, name: folder.name, count: folder.workflowCount, owner: folder.teamId ? 'Team' : (user?.name || 'You'), ownerColor: folder.teamId ? '#2F54C8' : '#8A8A8A', apps: folder.previewIcons ?? [], papers: folderPaperStyle(folder.id, folder.workflowCount, folder.coverVariant), scope: folder.teamId ? 'team' : 'personal' } as Folder));
+  useFocusEffect(useCallback(() => { void queryClient.refetchQueries({ queryKey: folderQueryKey, stale: true }, { cancelRefetch: false }); }, [queryClient, folderQueryKey]));
+  const all = useMemo(() => (folderQuery.data ?? []).map((folder) => ({ id: folder.id, name: folder.name, count: folder.workflowCount, owner: folder.teamId ? 'Team' : (user?.name || 'You'), ownerColor: folder.teamId ? '#2F54C8' : '#8A8A8A', apps: folder.previewIcons ?? [], papers: folderPaperStyle(folder.id, folder.workflowCount, folder.coverVariant), scope: folder.teamId ? 'team' : 'personal' } as Folder)), [folderQuery.data, user?.name]);
   const createFolder = useMutation({
     mutationFn: ({ name, coverVariant }: { name: string; coverVariant: 'white' | 'yellow' }) => foldersApi.create(name, coverVariant),
     onMutate: async ({ name, coverVariant }) => {
@@ -162,8 +162,17 @@ export function WorkflowsScreen() {
   return (
     <View onTouchStart={blurSearch} style={styles.screen}>
       <BlurTargetView ref={blurTarget} style={styles.screen}>
-        <Animated.ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE + 8, paddingTop: Math.max(insets.top, 16) }}
-          keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" onScroll={onScroll} onScrollBeginDrag={blurSearch} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+        <Animated.FlatList contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 10) + BOTTOM_NAV_SPACE + 8, paddingTop: Math.max(insets.top, 16) }}
+          keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" onScroll={onScroll} onScrollBeginDrag={blurSearch} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
+          data={folders} numColumns={2} columnWrapperStyle={[styles.content, styles.grid]}
+          initialNumToRender={4} maxToRenderPerBatch={3} windowSize={5}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item: f }) => <FolderCard folder={f} key={f.id} onLongPress={() => { blurSearch(); toggle(f.id); }}
+                onPress={() => {
+                  if (selecting) { toggle(f.id); return; }
+                  router.push({ pathname: '/folder/[id]', params: { id: f.id, name: f.name, owner: f.owner, apps: f.apps.join(','), count: String(f.count) } });
+                }} selected={selected.has(f.id)} selecting={selecting} width={cardW} />}
+          ListHeaderComponent={
           <View style={styles.content}>
             <View style={styles.header}>
               <Animated.Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { opacity: bigFade }]}>{title}</Animated.Text>
@@ -179,21 +188,17 @@ export function WorkflowsScreen() {
               </Pressable> : null}
             </Pressable>
 
-            {loading ? <View style={styles.empty}><Text style={styles.emptyText}>Loading folders…</Text></View> : folders.length ? <View style={styles.grid}>
-              {folders.map((f) => <FolderCard folder={f} key={f.id} onLongPress={() => { blurSearch(); toggle(f.id); }}
-                onPress={() => {
-                  if (selecting) { toggle(f.id); return; }
-                  router.push({ pathname: '/folder/[id]', params: { id: f.id, name: f.name, owner: f.owner, apps: f.apps.join(','), count: String(f.count) } });
-                }} selected={selected.has(f.id)} selecting={selecting} width={cardW} />)}
-            </View> : <View style={styles.empty}>
+          </View>}
+          ListEmptyComponent={<View style={styles.content}>
+            {loading ? <View style={styles.empty}><Text style={styles.emptyText}>Loading folders…</Text></View> : <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No folders found</Text>
               <Text style={styles.emptyText}>{q ? 'Try another name or owner.' : 'Nothing here yet for this filter.'}</Text>
               {scope !== 'all' ? <Pressable onPress={() => setScope('all')} style={({ pressed }) => [styles.emptyBtn, pressed && styles.pressed]}>
                 <Text style={styles.emptyBtnText}>Show all folders</Text>
               </Pressable> : null}
             </View>}
-          </View>
-        </Animated.ScrollView>
+          </View>}
+        />
       </BlurTargetView>
 
       {/* Pinned top bar: frosted backdrop + compact title fade in once the large title scrolls away. */}
@@ -711,7 +716,7 @@ const styles = StyleSheet.create({
   searchInput: { ...t, flex: 1, fontSize: 15.5, height: '100%', letterSpacing: -0.1, outlineStyle: 'none' } as object,
   searchClear: { alignItems: 'center', backgroundColor: '#B8B8B8', borderRadius: 9, height: 18, justifyContent: 'center', width: 18 },
 
-  grid: { columnGap: 14, flexDirection: 'row', flexWrap: 'wrap', marginTop: 22, rowGap: 26 },
+  grid: { columnGap: 14, marginTop: 24 },
   owner: { bottom: 16, fontFamily: Fonts.serif, fontSize: 10.5, fontStyle: 'italic', left: 14, letterSpacing: -0.3, opacity: 0.8, position: 'absolute' },
   logos: { alignItems: 'center', bottom: 15, flexDirection: 'row', gap: 8, position: 'absolute', right: 15 },
 

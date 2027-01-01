@@ -29,18 +29,41 @@ const APP_ICONS: Record<string, WorkflowIcon> = {
   dropbox: 'logos:dropbox', jira: 'logos:jira', zoom: 'logos:zoom-icon', whatsapp: 'logos:whatsapp-icon', linear: 'logos:linear-icon',
 };
 
+const previews = new WeakMap<object, WorkflowIcon[]>();
+
 /** Matches dashboard icon order: first two distinct apps along the saved flow. */
 export function workflowAppIcons(workflow: Pick<Workflow, 'canvas' | 'trigger' | 'steps'> | Pick<WorkflowListItem, 'canvas' | 'trigger' | 'steps'>): WorkflowIcon[] {
+  const cached = previews.get(workflow);
+  if (cached) return cached;
   const nodes = (workflow.canvas?.nodes ?? []) as { key?: string; parent?: string | null; icon?: WorkflowIcon }[];
-  const ordered: typeof nodes = [];
-  const queue = nodes.filter((node) => !node.parent);
-  while (queue.length) {
-    const node = queue.shift()!;
-    ordered.push(node);
-    queue.push(...nodes.filter((child) => child.parent === node.key));
+  const children = new Map<string, typeof nodes>();
+  const queue: typeof nodes = [];
+  for (const node of nodes) {
+    if (!node.parent) queue.push(node);
+    else {
+      const siblings = children.get(node.parent);
+      if (siblings) siblings.push(node);
+      else children.set(node.parent, [node]);
+    }
   }
-  const fromCanvas = [...new Set(ordered.map((node) => node.icon).filter((icon): icon is WorkflowIcon => Boolean(icon)))];
-  if (fromCanvas.length) return fromCanvas.slice(0, 2);
-  const fromDefinition = [...new Set([...(workflow.trigger ? [APP_ICONS[workflow.trigger.app]] : []), ...workflow.steps.map((step) => APP_ICONS[step.app])].filter((icon): icon is WorkflowIcon => Boolean(icon)))];
-  return fromDefinition.slice(0, 2);
+  const icons = new Set<WorkflowIcon>();
+  for (let i = 0; i < queue.length && icons.size < 2; i++) {
+    const node = queue[i];
+    if (node.icon) icons.add(node.icon);
+    if (node.key) {
+      for (const child of children.get(node.key) ?? []) queue.push(child);
+      children.delete(node.key);
+    }
+  }
+  if (!icons.size) {
+    const trigger = workflow.trigger && APP_ICONS[workflow.trigger.app];
+    if (trigger) icons.add(trigger);
+    for (const step of workflow.steps) {
+      if (APP_ICONS[step.app]) icons.add(APP_ICONS[step.app]);
+      if (icons.size === 2) break;
+    }
+  }
+  const result = [...icons];
+  previews.set(workflow, result);
+  return result;
 }

@@ -89,6 +89,20 @@ const runState = (run: WorkflowRun): 'succeeded' | 'failed' | 'running' | 'block
 export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const fullDate = (iso: string) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+function groupRuns(runs: HistoryRun[]) {
+  const groups: { title: string; data: HistoryRun[] }[] = [];
+  let previousDay = '';
+  for (const run of runs) {
+    const day = new Date(run.createdAt).toDateString();
+    if (day !== previousDay) {
+      groups.push({ title: dayLabel(run.createdAt), data: [] });
+      previousDay = day;
+    }
+    groups[groups.length - 1].data.push(run);
+  }
+  return groups;
+}
+
 export function dayLabel(iso: string) {
   const date = new Date(iso);
   const today = new Date();
@@ -306,15 +320,7 @@ export function HistoryScreen() {
     setMenu({ items, anchor: y + h + 230 > winH ? { bottom: winH - y + 6, right } : { top: y + h + 6, right } });
   };
 
-  const sections = useMemo(() => {
-    const groups: { title: string; data: HistoryRun[] }[] = [];
-    for (const run of page?.runs ?? []) {
-      const title = dayLabel(run.createdAt);
-      const last = groups[groups.length - 1];
-      if (last?.title === title) last.data.push(run); else groups.push({ title, data: [run] });
-    }
-    return groups;
-  }, [page]);
+  const sections = useMemo(() => groupRuns(page?.runs ?? []), [page]);
 
   const selectedRuns = page?.runs.filter((run) => selected.has(run.id)) ?? [];
   const active = filterCount(filters);
@@ -541,15 +547,7 @@ export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { w
     setMenu({ items, anchor: y + h + 200 > winH ? { bottom: winH - y + 6, right } : { top: y + h + 6, right } });
   };
 
-  const sections = useMemo(() => {
-    const groups: { title: string; data: HistoryRun[] }[] = [];
-    for (const run of page?.runs ?? []) {
-      const title = dayLabel(run.createdAt);
-      const last = groups[groups.length - 1];
-      if (last?.title === title) last.data.push(run); else groups.push({ title, data: [run] });
-    }
-    return groups;
-  }, [page]);
+  const sections = useMemo(() => groupRuns(page?.runs ?? []), [page]);
 
   return <Sheet onClose={onClose} style={drawerStyles.frame}>
     {() => <View style={{ flex: 1 }}>

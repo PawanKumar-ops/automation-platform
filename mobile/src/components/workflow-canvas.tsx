@@ -171,7 +171,13 @@ const PLUS_POS = {
 /** Tidy top-down tree layout: leaves get evenly spaced columns, parents center over children. */
 function layout(nodes: FlowNode[]) {
   const kids = new Map<string | null, FlowNode[]>();
-  nodes.forEach((n) => kids.set(n.parent, [...(kids.get(n.parent) ?? []), n]));
+  for (const node of nodes) {
+    const siblings = kids.get(node.parent);
+    if (siblings) siblings.push(node);
+    else kids.set(node.parent, [node]);
+  }
+  const sides = new Map<string, 'bottom' | 'right' | 'left'>();
+  const previous = new Map<number, { key: string; x: number; leftTaken: boolean }>();
   const pos = new Map<string, { x: number; y: number }>();
   let leaf = 0;
   let maxDepth = 0;
@@ -184,13 +190,19 @@ function layout(nodes: FlowNode[]) {
       const xs = children.map((c) => place(c, depth + 1));
       cx = (xs[0] + xs[xs.length - 1]) / 2;
     }
+    // Traversal visits each row left to right, so only adjacent cards can block a plus.
+    const prev = previous.get(depth);
+    const leftTaken = !!prev && cx - prev.x < COL * 1.2;
+    if (prev && leftTaken && !prev.leftTaken && kids.has(prev.key)) sides.set(prev.key, 'left');
+    sides.set(n.key, children.length ? 'right' : 'bottom');
+    previous.set(depth, { key: n.key, x: cx, leftTaken });
     pos.set(n.key, { x: PAD + cx, y: PAD + depth * ROW });
     return cx;
   };
   (kids.get(null) ?? []).forEach((root) => place(root, 0));
   const width = PAD * 2 + Math.max(0, leaf - 1) * COL + NODE_W;
   const height = PAD * 2 + maxDepth * ROW + NODE_H + 30;
-  return { pos, width, height };
+  return { pos, width, height, sides };
 }
 
 function connector(p: { x: number; y: number }, c: { x: number; y: number }) {
@@ -600,7 +612,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   // Snapshot of the last saved editor state; null for a canvas never saved.
   const [savedSnap, setSavedSnap] = useState<string | null>(null);
 
-  const { pos, width, height } = useMemo(() => layout(nodes), [nodes]);
+  const { pos, width, height, sides } = useMemo(() => layout(nodes), [nodes]);
 
   // Drag a card to reconnect it (and its subtree) under another app.
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -619,20 +631,6 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const autoPan = useRef<{ vx: number; vy: number; raf: number | null }>({ vx: 0, vy: 0, raf: null });
   const live = useRef({ nodes, pos, view });
   live.current = { nodes, pos, view };
-
-  // Place each card's "+" on a side with free space: below for end-of-branch apps,
-  // otherwise beside the card where no neighbouring app sits.
-  const plusSide = (n: FlowNode, p: { x: number; y: number }): 'bottom' | 'right' | 'left' => {
-    if (!nodes.some((c) => c.parent === n.key)) return 'bottom';
-    const taken = (dir: 1 | -1) =>
-      nodes.some((o) => {
-        const q = pos.get(o.key);
-        return !!q && o.key !== n.key && q.y === p.y && (q.x - p.x) * dir > 0 && Math.abs(q.x - p.x) < COL * 1.2;
-      });
-    if (!taken(1)) return 'right';
-    if (!taken(-1)) return 'left';
-    return 'right';
-  };
 
   // Viewport transform (screen = t + s * world), applied to the whole workflow.
   const tx = useRef(new Animated.Value(0)).current;
@@ -1465,7 +1463,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
               const isSel = selected === n.key;
               const isDragged = dragKey === n.key;
               const isDrop = dropKey === `n:${n.key}`;
-              const side = plusSide(n, p);
+              const side = sides.get(n.key) ?? 'bottom';
               return (
                 <APressable
                   accessibilityHint="Drag onto another app to reconnect it"

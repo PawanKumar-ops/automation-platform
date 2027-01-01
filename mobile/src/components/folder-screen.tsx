@@ -53,7 +53,7 @@ export function FolderScreen() {
   const folderName = params.name || 'Folder';
   const queryClient = useQueryClient();
   const workflowsQueryKey = queryKeys.folderWorkflows(user?.id, params.id);
-  const foldersQueryKey = queryKeys.folders(user?.id);
+  const foldersQueryKey = useMemo(() => queryKeys.folders(user?.id), [user?.id]);
   type FolderPages = InfiniteData<FolderWorkflowPage, string | undefined>;
   const folderWorkflows = useInfiniteQuery({
     queryKey: workflowsQueryKey,
@@ -68,7 +68,7 @@ export function FolderScreen() {
     if (folderQuery.error) toast.error('Could not load folders');
   }, [folderWorkflows.error, folderQuery.error, toast]);
   useFocusEffect(useCallback(() => {
-    void queryClient.refetchQueries({ queryKey: foldersQueryKey, stale: true });
+    void queryClient.refetchQueries({ queryKey: foldersQueryKey, stale: true }, { cancelRefetch: false });
   }, [queryClient, foldersQueryKey]));
   const workflows = useMemo(() => (folderWorkflows.data?.pages.flatMap((page) => page.workflows) ?? []).map((workflow) => workflowListItem(workflow)), [folderWorkflows.data]);
   const folders: FolderRecord[] = folderQuery.data ?? [];
@@ -228,6 +228,7 @@ export function FolderScreen() {
       <BlurTargetView ref={blurTarget} style={styles.screen}>
         <Animated.FlatList
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24, paddingTop: topPad }}
+          initialNumToRender={8} maxToRenderPerBatch={5} windowSize={7}
           data={shown}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" onScroll={onScroll} onScrollBeginDrag={blurSearch} scrollEventThrottle={16}
