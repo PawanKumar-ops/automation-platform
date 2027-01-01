@@ -68,7 +68,7 @@ export class GoogleOAuthProvider implements OAuthProvider {
     if (!credentials.access_token || !credentials.expiry_date) throw new Error('Google did not refresh the access token');
     return {
       accessToken: credentials.access_token,
-      refreshToken: credentials.refresh_token,
+      refreshToken: credentials.refresh_token ?? refreshToken,
       expiresAt: new Date(credentials.expiry_date),
       scopes: splitScopes(credentials.scope),
     };

@@ -16,7 +16,7 @@ export function stepIssue(app: IntegrationApp, role: StepRef['role'], draft: Ste
     if (!draft?.connectionId) return { level: 'error', title: 'No account chosen', detail: `Choose the ${app.name} account this step should use.` };
     const account = accounts?.find((a) => a.id === draft.connectionId);
     if (accounts && !account) return { level: 'error', title: 'Account not found', detail: `The selected ${app.name} account was removed. Choose another one.` };
-    if (account && (account.status === 'REVOKED' || account.status === 'ERROR' || account.status === 'EXPIRED'))
+    if (account && (account.status === 'REVOKED' || account.status === 'ERROR'))
       return { level: 'error', title: 'Account access lost', detail: `Reconnect ${account.accountEmail} to keep this step running.` };
     if (account && !account.authorizedApps.includes(app.key))
       return { level: 'error', title: 'Permission needed', detail: `${account.accountEmail} hasn’t allowed everything ${app.name} needs. Reconnect and allow all permissions.` };

@@ -8,13 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { Fonts } from '@/constants/theme';
 
-type TabKey = 'home' | 'workflows' | 'create' | 'explore' | 'activity';
+type TabKey = 'home' | 'workflows' | 'create' | 'activity';
 
 const TABS: { key: TabKey; label: string; icon?: `${string}:${string}` }[] = [
     { key: 'home', label: 'Home' },
     { key: 'workflows', label: 'Workflows', icon: 'ph:tree-structure' },
     { key: 'create', label: 'Create' },
-    { key: 'explore', label: 'Explore', icon: 'ph:compass' },
     { key: 'activity', label: 'Activity', icon: 'ph:chart-bar' },
 ];
 
@@ -78,7 +77,6 @@ export function BottomNav({ initial = 'home', blurTarget }: { initial?: Exclude<
                                 if (tab.key === initial) return;
                                 if (tab.key === 'activity') router.replace('/activity');
                                 else if (tab.key === 'workflows') router.replace('/workflows');
-                                else if (tab.key === 'explore') router.replace('/explore');
                                 else if (tab.key === 'home') router.replace('/dashboard');
                             }}
                             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
@@ -131,11 +129,11 @@ const styles = StyleSheet.create({
         width: TAB_W,
     },
     glassTint: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: Platform.select({ ios: 'rgba(255,255,255,0.72)', android: 'rgba(255,255,255,0.72)', default: 'rgba(255,255,255,0.78)' }),
     },
     glassEdge: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         borderColor: 'rgba(0,0,0,0.06)',
         borderRadius: 32,
         borderWidth: 1,

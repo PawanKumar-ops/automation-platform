@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import { json, urlencoded } from 'express';
 import { processRole } from './workflows/process-role';
 
 function parseCorsOrigins(): string[] | undefined {
@@ -75,6 +76,8 @@ async function bootstrap() {
     return;
   }
   const app = await NestFactory.create(AppModule);
+  app.use(json({ limit: '5mb' }));
+  app.use(urlencoded({ extended: true, limit: '5mb' }));
   app.enableCors(getCorsConfig());
   // Render terminates TLS at its load balancer and sits behind Cloudflare.
   // The app sees the proxy IP by default; trust exactly one proxy hop so

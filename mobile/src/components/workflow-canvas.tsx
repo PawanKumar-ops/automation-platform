@@ -555,8 +555,8 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
     enabled: Boolean(user?.id && !workflowId),
   });
   const [nodes, setNodes] = useState<FlowNode[]>([]);
-  const [history, setHistory] = useState<FlowNode[][]>([]);
-  const [future, setFuture] = useState<FlowNode[][]>([]);
+const [history, setHistory] = useState<{ nodes: FlowNode[]; stepDrafts: Record<string, StepDraft> }[]>([]);
+const [future, setFuture] = useState<{ nodes: FlowNode[]; stepDrafts: Record<string, StepDraft> }[]>([]);
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const header = useHeaderMetrics();
@@ -816,11 +816,11 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
     openDrawer({ mode: 'child', parent: null });
   };
 
-  const commit = (next: FlowNode[]) => {
-    setHistory((h) => [...h.slice(-30), nodes]);
+const commit = (next: FlowNode[]) => {
+    setHistory((h) => [...h.slice(-30), { nodes, stepDrafts }]);
     setFuture([]);
     setNodes(next);
-  };
+};
 
   const pick = (a: AppDef) => {
     if (!target) return;
@@ -1053,21 +1053,23 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const dragApi = useRef({ start: dragStart, move: dragMove, end: dragEnd });
   dragApi.current = { start: dragStart, move: dragMove, end: dragEnd };
 
-  const undo = () => {
+const undo = () => {
     const prev = history[history.length - 1];
     if (!prev) return;
     setHistory((h) => h.slice(0, -1));
-    setFuture((f) => [...f.slice(-30), nodes]);
-    setNodes(prev);
-  };
+    setFuture((f) => [...f.slice(-30), { nodes, stepDrafts }]);
+    setNodes(prev.nodes);
+    setStepDrafts(prev.stepDrafts);
+};
 
-  const redo = () => {
+const redo = () => {
     const next = future[future.length - 1];
     if (!next) return;
     setFuture((f) => f.slice(0, -1));
-    setHistory((h) => [...h.slice(-30), nodes]);
-    setNodes(next);
-  };
+    setHistory((h) => [...h.slice(-30), { nodes, stepDrafts }]);
+    setNodes(next.nodes);
+    setStepDrafts(next.stepDrafts);
+};
 
   // New workflows get the next free per-user default name: Untitled1, Untitled2, …
   useEffect(() => {
@@ -1119,7 +1121,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
   const goBack = () => (dirty ? setDialog('leave') : leave());
 
   // Android back asks before discarding changes (open drawers handle back first).
-  const backRef = useRef(() => false);
+  const backRef = useRef<() => boolean>(() => false);
   backRef.current = () => {
     if (menuOpen) { setMenuOpen(false); return true; }
     if (dialog) { if (!saving) setDialog(null); return true; }
@@ -1464,6 +1466,7 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
               const isDragged = dragKey === n.key;
               const isDrop = dropKey === `n:${n.key}`;
               const side = plusSide(n, p);
+              const hasChildren = nodes.some((c) => c.parent === n.key);
               return (
                 <APressable
                   accessibilityHint="Drag onto another app to reconnect it"
@@ -1494,13 +1497,15 @@ export function WorkflowCanvas({ showGmailConnection = false, workflowId }: { sh
                   <Text numberOfLines={2} style={styles.nodeSub}>
                     {n.subtitle}
                   </Text>
-                  <Pressable
-                    accessibilityLabel={`Add step after ${n.label}`}
-                    hitSlop={10}
-                    onPress={() => openDrawer({ mode: 'child', parent: n.key })}
-                    style={[styles.addBelow, PLUS_POS[side]]}>
-                    <IconifyIcon color="#2A2B2D" name="lucide:plus" size={11} />
-                  </Pressable>
+{!hasChildren ? (
+                    <Pressable
+                      accessibilityLabel={`Add step after ${n.label}`}
+                      hitSlop={10}
+                      onPress={() => openDrawer({ mode: 'child', parent: n.key })}
+                      style={[styles.addBelow, PLUS_POS[side]]}>
+                      <IconifyIcon color="#2A2B2D" name="lucide:plus" size={11} />
+                    </Pressable>
+                  ) : null}
                   {isDrop ? (
                     <View pointerEvents="none" style={[styles.connectChip, { backgroundColor: n.accent }]}>
                       <IconifyIcon color="#FFFFFF" name="lucide:arrow-left-right" size={10} />
