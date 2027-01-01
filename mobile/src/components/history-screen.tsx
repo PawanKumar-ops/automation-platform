@@ -14,7 +14,7 @@ import {
   ApiError, HistoryPage, HistoryQuery, HistoryRun, HistoryStatus, integrationsApi, RunStepRecord, Workflow, WorkflowRun, workflowsApi,
 } from '@/auth/auth-api';
 import { useAuth } from '@/auth/auth-context';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { queryKeys } from '@/auth/query-client';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { topApps } from '@/components/dashboard';
@@ -120,15 +120,8 @@ function displayValue(value: unknown): string {
 
 /** App key -> icon/name from the integrations catalog (loaded once, cached by the API layer). */
 function useAppCatalog() {
-  const [apps, setApps] = useState<Record<string, { name: string; icon: Icon }>>({});
-  useEffect(() => {
-    let alive = true;
-    integrationsApi.catalog().then((list) => {
-      if (alive) setApps(Object.fromEntries(list.map((app) => [app.key, { name: app.name, icon: app.icon as Icon }])));
-    }).catch(() => undefined);
-    return () => { alive = false; };
-  }, []);
-  return apps;
+  const catalog = useQuery({ queryKey: queryKeys.integrationsCatalog(), queryFn: integrationsApi.catalog });
+  return useMemo(() => Object.fromEntries((catalog.data ?? []).map((app) => [app.key, { name: app.name, icon: app.icon as Icon }])), [catalog.data]);
 }
 
 type Filters = { status?: HistoryStatus; date: DateFilter; workflowIds: string[] };
@@ -175,11 +168,6 @@ export function HistoryScreen() {
     setFilters({ ...NO_FILTERS, workflowIds: routeWorkflowId ? [routeWorkflowId] : [] });
     setSearch('');
   }, [routeWorkflowId]);
-  const [page, setPage] = useState<HistoryPage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState('');
   const workflowQuery = useQuery({ queryKey: queryKeys.workflows(user?.id), queryFn: () => workflowsApi.list(), enabled: Boolean(user?.id) });
   const workflows = workflowQuery.data ?? [];
   useFocusEffect(useCallback(() => { void queryClient.refetchQueries({ queryKey: queryKeys.workflows(user?.id), stale: true }); }, [queryClient, user?.id]));
@@ -191,7 +179,6 @@ export function HistoryScreen() {
   const [menu, setMenu] = useState<{ items: MenuItem[]; anchor: { top?: number; bottom?: number; right: number } } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<HistoryRun | null>(null);
   const { height: winH, width: winW } = useWindowDimensions();
-  const request = useRef(0);
   const selecting = selected.size > 0;
 
   useEffect(() => {
@@ -217,50 +204,65 @@ export function HistoryScreen() {
       from: from?.toISOString(), to: to?.toISOString(),
     };
   }, [filters, debounced]);
-
-  const load = useCallback(async (mode: 'initial' | 'refresh' | 'silent' = 'initial') => {
-    const mine = ++request.current;
-    if (mode === 'initial') setLoading(true);
-    if (mode === 'refresh') setRefreshing(true);
-    try {
-      const next = await workflowsApi.history(query);
-      if (mine !== request.current) return;
-      setPage(next);
-      setError('');
-    } catch (caught) {
-      if (mine === request.current && mode !== 'silent') setError(caught instanceof Error ? caught.message : 'History could not be loaded.');
-    } finally {
-      if (mine === request.current) { setLoading(false); setRefreshing(false); }
-    }
-  }, [query]);
-
-  useEffect(() => { void load('initial'); }, [load]);
-
-  // Keep in-progress runs live, like Zapier's auto-updating history.
-  const hasRunning = page?.runs.some((run) => runState(run) === 'running') ?? false;
-  useEffect(() => {
-    if (!hasRunning) return;
-    const timer = setInterval(() => void load('silent'), POLL_MS);
-    return () => clearInterval(timer);
-  }, [hasRunning, load]);
-
-  const loadMore = async () => {
-    if (!page?.nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    const mine = request.current;
-    try {
-      const next = await workflowsApi.history({ ...query, before: page.nextCursor });
-      if (mine !== request.current) return;
-      setPage((prev) => (prev ? { ...next, runs: [...prev.runs, ...next.runs.filter((run) => !prev.runs.some((p) => p.id === run.id))] } : next));
-    } catch { /* keep what is shown; the user can scroll again */ } finally {
-      setLoadingMore(false);
-    }
+  const historyQueryKey = queryKeys.history(user?.id, query);
+  type HistoryPages = InfiniteData<HistoryPage, string | undefined>;
+  const historyQuery = useInfiniteQuery({
+    queryKey: historyQueryKey,
+    queryFn: ({ pageParam }) => workflowsApi.history({ ...query, before: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: Boolean(user?.id),
+    refetchInterval: (current) => current.state.data?.pages.some((historyPage) => historyPage.runs.some((run) => runState(run) === 'running')) ? POLL_MS : false,
+    refetchIntervalInBackground: false,
+  });
+  const page = useMemo<HistoryPage | null>(() => {
+    const pages = historyQuery.data?.pages;
+    if (!pages?.length) return null;
+    const seen = new Set<string>();
+    const runs = pages.flatMap((historyPage) => historyPage.runs).filter((run) => {
+      if (seen.has(run.id)) return false;
+      seen.add(run.id);
+      return true;
+    });
+    return { runs, nextCursor: pages.at(-1)?.nextCursor ?? null };
+  }, [historyQuery.data]);
+  const loading = !user?.id || historyQuery.isLoading;
+  const [refreshing, setRefreshing] = useState(false);
+  const loadingMore = historyQuery.isFetchingNextPage;
+  const error = historyQuery.error instanceof Error ? historyQuery.error.message : '';
+  const refreshHistory = async () => {
+    setRefreshing(true);
+    try { await historyQuery.refetch(); } finally { setRefreshing(false); }
+  };
+  const loadMore = () => {
+    if (historyQuery.hasNextPage && !historyQuery.isFetchingNextPage) void historyQuery.fetchNextPage().catch(() => undefined);
   };
 
   const showToast = (message: string) => {
     setToast(message);
     setTimeout(() => setToast(''), 2600);
   };
+  const deleteRunMutation = useMutation({
+    mutationFn: (run: HistoryRun) => workflowsApi.deleteRun(run.workflowId, run.id),
+    onMutate: async (run) => {
+      await queryClient.cancelQueries({ queryKey: historyQueryKey });
+      const previous = queryClient.getQueryData<HistoryPages>(historyQueryKey);
+      queryClient.setQueryData<HistoryPages>(historyQueryKey, (current) => current && ({
+        ...current,
+        pages: current.pages.map((historyPage) => ({ ...historyPage, runs: historyPage.runs.filter((item) => item.id !== run.id) })),
+      }));
+      return previous;
+    },
+    onError: (error, _run, previous) => {
+      queryClient.setQueryData(historyQueryKey, previous);
+      showToast(error instanceof Error ? error.message : 'Could not delete this run.');
+    },
+    onSuccess: () => showToast('Run deleted'),
+    onSettled: (_data, _error, run) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
+      queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    },
+  });
 
   const replay = async (runs: HistoryRun[]) => {
     setReplaying(true);
@@ -274,7 +276,8 @@ export function HistoryScreen() {
     } else {
       showToast(failed.length ? `Replaying ${runs.length - failed.length} of ${runs.length} runs` : runs.length === 1 ? 'Replay started' : `Replaying ${runs.length} runs`);
     }
-    void load('silent');
+    for (const run of runs) queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
   };
 
   const reconcile = async (run: HistoryRun, action: 'mark_failed' | 'retry_step') => {
@@ -287,18 +290,11 @@ export function HistoryScreen() {
     } finally {
       setReplaying(false);
     }
-    void load('silent');
+    queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
   };
 
-  const deleteRun = async (run: HistoryRun) => {
-    try {
-      await workflowsApi.deleteRun(run.workflowId, run.id);
-      setPage((prev) => (prev ? { ...prev, runs: prev.runs.filter((r) => r.id !== run.id) } : prev));
-      showToast('Run deleted');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not delete this run.');
-    }
-  };
+  const deleteRun = (run: HistoryRun) => deleteRunMutation.mutate(run);
   const openRunMenu = (run: HistoryRun, x: number, y: number, w: number, h: number) => {
     const state = runState(run);
     const deleted = run.workflowName === 'Deleted workflow';
@@ -358,7 +354,7 @@ export function HistoryScreen() {
       <BlurTargetView ref={blurTarget} style={historyStyles.screen}>
       <Animated.SectionList
         ListEmptyComponent={loading ? <HistorySkeleton rows={6} />
-          : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => void load('initial')} text={error} title="Couldn’t load history" />
+          : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => { void historyQuery.refetch(); }} text={error} title="Couldn’t load history" />
           : active || debounced ? <EmptyState action="Clear filters" icon="lucide:search-x" onAction={() => { setFilters(NO_FILTERS); setSearch(''); }} text="No runs match. Try a wider date range or another workflow." title="No matching runs" />
           : <EmptyState icon="lucide:history" text="Each time one of your workflows runs, it shows up here with its data and result." title="No runs yet" />}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 20 }}><ActivityIndicator color={INK} /></View> : null}
@@ -372,7 +368,7 @@ export function HistoryScreen() {
         scrollEventThrottle={16}
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.4}
-        refreshControl={<RefreshControl onRefresh={() => void load('refresh')} refreshing={refreshing} tintColor={INK} />}
+        refreshControl={<RefreshControl onRefresh={() => { void refreshHistory(); }} refreshing={refreshing} tintColor={INK} />}
         renderItem={({ item }) => <RunRow apps={apps} run={item} workflowIcons={workflowIcons[item.workflowId]} onMore={(x, y, w, h) => openRunMenu(item, x, y, w, h)}
           onLongPress={() => toggleSelect(item)} onPress={() => (selecting ? toggleSelect(item) : setOpenRun(item))}
           selected={selected.has(item.id)} selecting={selecting} />}
@@ -453,17 +449,12 @@ export function HistoryScreen() {
 export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { workflowId?: string; workflowName?: string; onClose: () => void }) {
   const apps = useAppCatalog();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { height: winH, width: winW } = useWindowDimensions();
-  const [page, setPage] = useState<HistoryPage | null>(null);
-  const [loading, setLoading] = useState(Boolean(workflowId));
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState('');
   const [openRun, setOpenRun] = useState<HistoryRun | null>(null);
   const [menu, setMenu] = useState<{ items: MenuItem[]; anchor: { top?: number; bottom?: number; right: number } } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<HistoryRun | null>(null);
   const [toast, setToast] = useState('');
-  const request = useRef(0);
   const workflowQuery = useQuery({ queryKey: queryKeys.workflows(user?.id), queryFn: () => workflowsApi.list(), enabled: Boolean(user?.id) });
   const icons = useMemo(() => {
     const w = workflowQuery.data?.find((x) => x.id === workflowId);
@@ -471,62 +462,76 @@ export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { w
   }, [workflowQuery.data, workflowId]);
 
   const query = useMemo<HistoryQuery>(() => ({ workflowIds: workflowId, limit: PAGE_SIZE }), [workflowId]);
-
-  const load = useCallback(async (mode: 'initial' | 'refresh' | 'silent' = 'initial') => {
-    if (!workflowId) return;
-    const mine = ++request.current;
-    if (mode === 'initial') setLoading(true);
-    if (mode === 'refresh') setRefreshing(true);
-    try {
-      const next = await workflowsApi.history(query);
-      if (mine !== request.current) return;
-      setPage(next); setError('');
-    } catch (caught) {
-      if (mine === request.current && mode !== 'silent') setError(caught instanceof Error ? caught.message : 'History could not be loaded.');
-    } finally {
-      if (mine === request.current) { setLoading(false); setRefreshing(false); }
-    }
-  }, [query, workflowId]);
-  useEffect(() => { void load('initial'); }, [load]);
-
-  const hasRunning = page?.runs.some((run) => runState(run) === 'running') ?? false;
-  useEffect(() => {
-    if (!hasRunning) return;
-    const timer = setInterval(() => void load('silent'), POLL_MS);
-    return () => clearInterval(timer);
-  }, [hasRunning, load]);
-
-  const loadMore = async () => {
-    if (!page?.nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    const mine = request.current;
-    try {
-      const next = await workflowsApi.history({ ...query, before: page.nextCursor });
-      if (mine !== request.current) return;
-      setPage((prev) => (prev ? { ...next, runs: [...prev.runs, ...next.runs.filter((run) => !prev.runs.some((p) => p.id === run.id))] } : next));
-    } catch { /* keep what is shown */ } finally { setLoadingMore(false); }
+  const historyQueryKey = queryKeys.history(user?.id, query);
+  type HistoryDrawerPages = InfiniteData<HistoryPage, string | undefined>;
+  const historyQuery = useInfiniteQuery({
+    queryKey: historyQueryKey,
+    queryFn: ({ pageParam }) => workflowsApi.history({ ...query, before: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: Boolean(user?.id && workflowId),
+    refetchInterval: (current) => current.state.data?.pages.some((historyPage) => historyPage.runs.some((run) => runState(run) === 'running')) ? POLL_MS : false,
+    refetchIntervalInBackground: false,
+  });
+  const page = useMemo<HistoryPage | null>(() => {
+    const pages = historyQuery.data?.pages;
+    if (!pages?.length) return null;
+    const seen = new Set<string>();
+    const runs = pages.flatMap((historyPage) => historyPage.runs).filter((run) => {
+      if (seen.has(run.id)) return false;
+      seen.add(run.id);
+      return true;
+    });
+    return { runs, nextCursor: pages.at(-1)?.nextCursor ?? null };
+  }, [historyQuery.data]);
+  const loading = Boolean(workflowId && (!user?.id || historyQuery.isLoading));
+  const [refreshing, setRefreshing] = useState(false);
+  const loadingMore = historyQuery.isFetchingNextPage;
+  const error = historyQuery.error instanceof Error ? historyQuery.error.message : '';
+  const refreshHistory = async () => {
+    setRefreshing(true);
+    try { await historyQuery.refetch(); } finally { setRefreshing(false); }
   };
-
+  const loadMore = () => {
+    if (historyQuery.hasNextPage && !historyQuery.isFetchingNextPage) void historyQuery.fetchNextPage().catch(() => undefined);
+  };
   const showToast = (message: string) => { setToast(message); setTimeout(() => setToast(''), 2600); };
+  const deleteRunMutation = useMutation({
+    mutationFn: (run: HistoryRun) => workflowsApi.deleteRun(run.workflowId, run.id),
+    onMutate: async (run) => {
+      await queryClient.cancelQueries({ queryKey: historyQueryKey });
+      const previous = queryClient.getQueryData<HistoryDrawerPages>(historyQueryKey);
+      queryClient.setQueryData<HistoryDrawerPages>(historyQueryKey, (current) => current && ({
+        ...current,
+        pages: current.pages.map((historyPage) => ({ ...historyPage, runs: historyPage.runs.filter((item) => item.id !== run.id) })),
+      }));
+      return previous;
+    },
+    onError: (caught, _run, previous) => {
+      queryClient.setQueryData(historyQueryKey, previous);
+      showToast(caught instanceof Error ? caught.message : 'Could not delete this run.');
+    },
+    onSuccess: () => showToast('Run deleted'),
+    onSettled: (_data, _error, run) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
+      queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    },
+  });
   const replay = async (run: HistoryRun) => {
     try { await workflowsApi.replay(run.workflowId, run.id); showToast('Replay started'); } catch (caught) {
       showToast(caught instanceof Error ? caught.message : 'Replay failed.');
     }
-    void load('silent');
+    queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
   };
   const reconcile = async (run: HistoryRun, action: 'mark_failed' | 'retry_step') => {
     try { await workflowsApi.reconcileRun(run.workflowId, run.id, action); showToast(action === 'retry_step' ? 'Step queued to retry' : 'Run marked failed'); } catch (caught) {
       showToast(caught instanceof Error ? caught.message : 'Could not update run.');
     }
-    void load('silent');
+    queryClient.removeQueries({ queryKey: queryKeys.workflowRun(user?.id, run.workflowId, run.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.historyPrefix(user?.id) });
   };
-  const deleteRun = async (run: HistoryRun) => {
-    try {
-      await workflowsApi.deleteRun(run.workflowId, run.id);
-      setPage((prev) => (prev ? { ...prev, runs: prev.runs.filter((r) => r.id !== run.id) } : prev));
-      showToast('Run deleted');
-    } catch (caught) { showToast(caught instanceof Error ? caught.message : 'Could not delete this run.'); }
-  };
+  const deleteRun = (run: HistoryRun) => deleteRunMutation.mutate(run);
   const openRunMenu = (run: HistoryRun, x: number, y: number, w: number, h: number) => {
     const state = runState(run);
     const right = Math.max(16, winW - (x + w));
@@ -552,7 +557,7 @@ export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { w
       <SectionList
         ListEmptyComponent={!workflowId ? <EmptyState icon="lucide:history" text="Save this workflow to start recording its runs here." title="No runs yet" />
           : loading ? <HistorySkeleton firstMarginTop={8} />
-          : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => void load('initial')} text={error} title="Couldn’t load history" />
+          : error ? <EmptyState action="Try again" icon="lucide:cloud-off" onAction={() => { void historyQuery.refetch(); }} text={error} title="Couldn’t load history" />
           : <EmptyState icon="lucide:history" text="Each time this workflow runs, it shows up here with its data and result." title="No runs yet" />}
         ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 20 }}><ActivityIndicator color={INK} /></View> : null}
         contentContainerStyle={{ paddingTop: 4, paddingBottom: 12 }}
@@ -561,7 +566,7 @@ export function WorkflowHistoryDrawer({ workflowId, workflowName, onClose }: { w
         keyboardShouldPersistTaps="handled"
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.4}
-        refreshControl={workflowId ? <RefreshControl onRefresh={() => void load('refresh')} refreshing={refreshing} tintColor={INK} /> : undefined}
+        refreshControl={workflowId ? <RefreshControl onRefresh={() => { void refreshHistory(); }} refreshing={refreshing} tintColor={INK} /> : undefined}
         renderItem={({ item }) => <RunRow apps={apps} run={item} workflowIcons={icons} onMore={(x, y, w, h) => openRunMenu(item, x, y, w, h)}
           onLongPress={() => setOpenRun(item)} onPress={() => setOpenRun(item)} selected={false} selecting={false} />}
         renderSectionHeader={({ section }) => <View style={[historyStyles.sectionHead, drawerStyles.sectionHead, section === sections[0] && { marginTop: 8 }]}>
@@ -1024,18 +1029,17 @@ function RunDetailSheet({ run: summary, apps, onClose, onReplay, onReconcile }: 
   run: HistoryRun; apps: Record<string, { name: string; icon: Icon }>; onClose: () => void; onReplay: (run: HistoryRun) => void;
   onReconcile: (run: HistoryRun, action: 'mark_failed' | 'retry_step') => void;
 }) {
-  const [run, setRun] = useState<WorkflowRun | null>(null);
-  const [error, setError] = useState('');
+  const { user } = useAuth();
   const [open, setOpen] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const fetchRun = () => workflowsApi.run(summary.workflowId, summary.id).then((full) => { if (alive) setRun(full); })
-      .catch((caught) => { if (alive) setError(caught instanceof Error ? caught.message : 'Run details could not be loaded.'); });
-    void fetchRun();
-    const timer = runState(summary) === 'running' ? setInterval(fetchRun, POLL_MS) : null;
-    return () => { alive = false; if (timer) clearInterval(timer); };
-  }, [summary]);
+  const runQuery = useQuery({
+    queryKey: queryKeys.workflowRun(user?.id, summary.workflowId, summary.id),
+    queryFn: () => workflowsApi.run(summary.workflowId, summary.id),
+    enabled: Boolean(user?.id),
+    refetchInterval: (current) => current.state.data && runState(current.state.data) === 'running' ? POLL_MS : false,
+    refetchIntervalInBackground: false,
+  });
+  const run = runQuery.data ?? null;
+  const error = runQuery.error instanceof Error ? runQuery.error.message : '';
 
   const shown = run ?? summary;
   const state = runState(shown);

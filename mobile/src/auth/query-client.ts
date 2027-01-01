@@ -20,4 +20,8 @@ export const queryKeys = {
   workflows: (userId?: string) => ['workflows', userId] as const,
   folderWorkflows: (userId: string | undefined, folderId: string) => ['folder-workflows', userId, folderId] as const,
   workflow: (userId: string | undefined, workflowId: string) => ['workflow', userId, workflowId] as const,
+  workflowRun: (userId: string | undefined, workflowId: string, runId: string) => ['workflow-run', userId, workflowId, runId] as const,
+  integrationsCatalog: () => ['integrations', 'catalog'] as const,
+  historyPrefix: (userId: string | undefined) => ['history', userId] as const,
+  history: (userId: string | undefined, filters: object) => ['history', userId, filters] as const,
 };

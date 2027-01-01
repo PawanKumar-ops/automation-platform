@@ -319,7 +319,7 @@ function Drawer({
   role: 'trigger' | 'action';
 }) {
   const [query, setQuery] = useState('');
-  const catalog = useQuery({ queryKey: ['integrations', 'catalog'], queryFn: integrationsApi.catalog });
+  const catalog = useQuery({ queryKey: queryKeys.integrationsCatalog(), queryFn: integrationsApi.catalog });
   const available = useMemo(() => (catalog.data ?? []).filter((item) => (role === 'trigger' ? item.triggers : item.actions).length > 0).map((item) => {
     const design = APPS.find((candidate) => candidate.id === item.key);
     const firstOperation = role === 'trigger' ? item.triggers[0] : item.actions[0];
