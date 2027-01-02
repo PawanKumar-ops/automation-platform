@@ -1,20 +1,48 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useAuth } from '@/auth/auth-context';
+import { historyStyles as hs } from '@/components/history-screen';
 import { IconifyIcon } from '@/components/iconify-icon';
+import { useToast } from '@/components/toast';
+import { Fonts } from '@/constants/theme';
 
 type IconName = `${string}:${string}`;
-type Row = { key: string; icon: IconName; label: string; subtitle?: string; onPress?: () => void };
+type Row = { key: string; icon: IconName; label: string; value?: string; href?: Href };
+type Section = { title: string; rows: Row[] };
 
-const APPEARANCES = ['System', 'Light', 'Dark'] as const;
 const INK = '#111111';
-const MUTED = '#7A7A7A';
-const PAGE = '#F3F3F3';
+const MUTED = '#8A8A8A';
+const SOFT = '#A3A3A8';
+const DANGER = '#D93D42';
+const PAGE = '#FFFFFF';
+const BLUE = '#2F6BEA';
+const NATIVE = Platform.OS !== 'web';
+
+const SECTIONS: Section[] = [
+  { title: 'Account', rows: [
+    { key: 'personal', icon: 'lucide:user-round', label: 'Personal information' },
+    { key: 'security', icon: 'lucide:shield-check', label: 'Security & login' },
+    { key: 'notifications', icon: 'lucide:bell', label: 'Notifications', href: '/notifications' },
+  ] },
+  { title: 'Subscription', rows: [
+    { key: 'billing', icon: 'lucide:credit-card', label: 'Plans & billing', value: 'Free' },
+  ] },
+  { title: 'Support', rows: [
+    { key: 'help', icon: 'lucide:life-buoy', label: 'Help center' },
+    { key: 'contact', icon: 'lucide:message-circle', label: 'Contact support' },
+  ] },
+  { title: 'Legal & about', rows: [
+    { key: 'legal', icon: 'lucide:file-text', label: 'Terms & privacy' },
+    { key: 'about', icon: 'lucide:info', label: 'About Taskvyn' },
+  ] },
+];
 
 // Google avatar URLs default to a tiny 96px crop; request a sharp version.
 function largeAvatar(url?: string | null) {
@@ -24,11 +52,16 @@ function largeAvatar(url?: string | null) {
 
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const toast = useToast();
   const { user, signOut } = useAuth();
-  const [appearance, setAppearance] = useState<(typeof APPEARANCES)[number]>('System');
   const [signingOut, setSigningOut] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const avatar = imageFailed ? null : largeAvatar(user?.avatarUrl);
+  const blurTarget = useRef<View>(null);
+  const topPad = Math.max(insets.top, 16);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE });
+  const barFade = scrollY.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' });
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/dashboard'));
   // Handle system back here so the mounted screen underneath does not redirect elsewhere.
@@ -37,6 +70,9 @@ export function SettingsScreen() {
     return () => sub.remove();
   }, []);
   const initials = user?.name?.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'U';
+
+  const soon = (label: string) => toast.success(`${label} is coming soon`);
+  const open = (row: Row) => (row.href ? router.push(row.href) : soon(row.label));
 
   const doSignOut = async () => {
     if (signingOut) return;
@@ -53,133 +89,123 @@ export function SettingsScreen() {
       { text: 'Log out', style: 'destructive', onPress: () => void doSignOut() },
     ]);
   };
-
-  const appRows: Row[] = [
-    {
-      key: 'appearance', icon: 'lucide:contrast', label: 'Appearance', subtitle: appearance,
-      onPress: () => setAppearance((current) => APPEARANCES[(APPEARANCES.indexOf(current) + 1) % APPEARANCES.length]),
-    },
-    { key: 'haptics', icon: 'lucide:vibrate', label: 'Haptics' },
-    { key: 'widget', icon: 'lucide:panel-bottom', label: 'Widget' },
-    { key: 'language', icon: 'lucide:globe', label: 'App Language' },
-    { key: 'advanced', icon: 'lucide:flower-2', label: 'Advanced' },
-  ];
-  const grokRows: Row[] = [
-    { key: 'customize', icon: 'lucide:settings-2', label: 'Customize Grok' },
-    { key: 'connectors', icon: 'lucide:blocks', label: 'Connectors' },
-  ];
-
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={[hs.screen, styles.page]}>
       <StatusBar style="dark" />
-      <View style={styles.header}>
-        <Pressable accessibilityLabel="Close settings" accessibilityRole="button" hitSlop={12} onPress={close} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-          <IconifyIcon color={INK} name="lucide:x" size={26} />
-        </Pressable>
-        <Text style={styles.title}>Settings</Text>
-      </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.profileCard}>
-          {avatar ? (
-            <Image contentFit="cover" onError={() => setImageFailed(true)} source={{ uri: avatar }} style={styles.avatarImage} transition={200} />
-          ) : (
-            <View style={styles.avatarFallback}><Text style={styles.avatarText}>{initials}</Text></View>
-          )}
-          <View style={styles.profileText}>
-            <Text numberOfLines={1} style={styles.name}>{user?.name || 'User'}</Text>
-            <Text numberOfLines={1} style={styles.email}>{user?.email}</Text>
+      <BlurTargetView ref={blurTarget} style={[hs.screen, styles.page]}>
+        <Animated.ScrollView contentContainerStyle={[hs.content, { paddingBottom: Math.max(insets.bottom, 12) + 12, paddingTop: topPad + 56 }]}
+          onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+
+          {/* Profile */}
+          <View style={styles.profile}>
+            {avatar
+              ? <Image contentFit="cover" onError={() => setImageFailed(true)} source={{ uri: avatar }} style={styles.avatar} transition={200} />
+              : <View style={[styles.avatar, styles.avatarFallback]}><Text style={styles.avatarText}>{initials}</Text></View>}
+            <Text numberOfLines={1} style={styles.name}>{user?.name || 'Your account'}</Text>
+            {user?.email ? <Text numberOfLines={1} style={styles.email}>{user.email}</Text> : null}
           </View>
-        </View>
-        <View style={styles.content}>
 
-        <View style={styles.offerCard}>
-          <IconifyIcon color={INK} name="lucide:circle-slash-2" size={22} />
-          <View style={styles.offerText}>
-            <Text style={styles.offerTitle}>Save 50% on Premium</Text>
-            <Text style={styles.offerSubtitle}>Early access to <Text style={styles.offerEmphasis}>new features</Text></Text>
-          </View>
-          <Pressable accessibilityRole="button" style={({ pressed }) => [styles.claim, pressed && styles.pressed]}>
-            <Text style={styles.claimText}>Claim Offer</Text>
-          </Pressable>
-        </View>
-
-        <Section rows={appRows} title="App" />
-        <Section rows={grokRows} title="Grok" />
-
-        <View style={[styles.group, styles.logoutGroup]}>
-          <Pressable
-            accessibilityLabel="Log out"
-            accessibilityRole="button"
-            disabled={signingOut}
-            onPress={confirmSignOut}
-            style={({ pressed }) => [styles.row, styles.rowFirst, styles.rowLast, pressed && styles.rowPressed]}>
-            <View style={styles.rowIcon}>
-              {signingOut ? <ActivityIndicator color="#D92D20" /> : <IconifyIcon color="#D92D20" name="lucide:log-out" size={22} />}
+          {/* Upgrade: one compact row, one clear action. Plans are chosen on the billing screen. */}
+          <View style={styles.plan}>
+            <View style={styles.planCopy}>
+              <Text numberOfLines={1} style={styles.planTitle}>Do more with Taskvyn</Text>
+              <Text numberOfLines={1} style={styles.planSub}>More tasks, premium apps and much more</Text>
             </View>
-            <Text style={[styles.rowLabel, styles.logoutLabel]}>Log out</Text>
+            <Pressable accessibilityLabel="Upgrade your plan" accessibilityRole="button" hitSlop={6} onPress={() => soon('Plans & billing')}
+              style={({ pressed }) => [styles.planCta, pressed && styles.planCtaPressed]}>
+              <Text style={styles.planCtaText}>Upgrade</Text>
+            </Pressable>
+          </View>
+
+          {/* Lists */}
+          {SECTIONS.map((section) => (
+            <View key={section.title}>
+              <Text accessibilityRole="header" style={styles.section}>{section.title}</Text>
+              {section.rows.map((row, i) => (
+                <Pressable accessibilityHint={row.value ? `Current: ${row.value}` : undefined} accessibilityRole="button" key={row.key} onPress={() => open(row)}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                  {i > 0 ? <View style={styles.rowLine} /> : null}
+                  <View style={styles.rowIcon}><IconifyIcon color={INK} name={row.icon} size={18} /></View>
+                  <Text numberOfLines={1} style={styles.rowLabel}>{row.label}</Text>
+                  {row.value ? <Text style={styles.rowValue}>{row.value}</Text> : null}
+                  <IconifyIcon color={SOFT} name="lucide:chevron-right" size={17} />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+
+          {/* Bottom */}
+          <View style={styles.logoutGap} />
+          <Pressable accessibilityLabel="Log out" accessibilityRole="button" disabled={signingOut} onPress={confirmSignOut}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+            <View style={[styles.rowIcon, styles.rowIconDanger]}>{signingOut ? <ActivityIndicator color={DANGER} size="small" /> : <IconifyIcon color={DANGER} name="lucide:log-out" size={18} />}</View>
+            <Text style={[styles.rowLabel, { color: DANGER }]}>Log out</Text>
           </Pressable>
+        </Animated.ScrollView>
+      </BlurTargetView>
+
+      {/* Header: same frosted bar as Notifications. */}
+      <View pointerEvents="box-none" style={[hs.topBar, { height: topPad + 56 }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: barFade }]}>
+          <BlurView blurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined} blurTarget={Platform.OS === 'android' ? blurTarget : undefined}
+            intensity={Platform.OS === 'ios' ? 30 : 24} style={StyleSheet.absoluteFill} tint="light" />
+          <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 1 1" width="100%">
+            <Defs><LinearGradient id="settings-bar-fade" x1="0" x2="0" y1="0" y2="1">
+              <Stop offset="0" stopColor={PAGE} stopOpacity={0.94} /><Stop offset="0.75" stopColor={PAGE} stopOpacity={0.8} /><Stop offset="1" stopColor={PAGE} stopOpacity={0.35} />
+            </LinearGradient></Defs>
+            <Rect fill="url(#settings-bar-fade)" height={1} width={1} />
+          </Svg>
+        </Animated.View>
+        <View pointerEvents="box-none" style={[hs.content, hs.header, { marginTop: topPad }]}>
+          <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={8} onPress={close} style={({ pressed }) => [hs.circle, pressed && hs.pressed]}>
+            <IconifyIcon color={INK} name="lucide:arrow-left" size={18} />
+          </Pressable>
+          <View pointerEvents="none" style={styles.center}>
+            <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+            <Text style={styles.sub}>Free plan</Text>
+          </View>
+          <View style={styles.headerSpacer} />
         </View>
-        </View>
-      </ScrollView>
+      </View>
     </View>
   );
 }
 
-function Section({ title, rows }: { title: string; rows: Row[] }) {
-  return (
-    <>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.group}>
-        {rows.map((row, index) => (
-          <Pressable
-            accessibilityHint={row.subtitle ? `Currently ${row.subtitle}` : undefined}
-            accessibilityRole="button"
-            key={row.key}
-            onPress={row.onPress}
-            style={({ pressed }) => [styles.row, index === 0 && styles.rowFirst, index === rows.length - 1 && styles.rowLast, pressed && styles.rowPressed]}>
-            <View style={styles.rowIcon}><IconifyIcon color={INK} name={row.icon} size={22} /></View>
-            <View>
-              <Text style={styles.rowLabel}>{row.label}</Text>
-              {row.subtitle ? <Text style={styles.rowSubtitle}>{row.subtitle}</Text> : null}
-            </View>
-          </Pressable>
-        ))}
-      </View>
-    </>
-  );
-}
-
-const CARD = '#FFFFFF';
+const AVATAR = 76;
+const t = { color: INK, fontFamily: Fonts.sans } as const;
 const styles = StyleSheet.create({
-  screen: { backgroundColor: PAGE, flex: 1 },
-  header: { alignItems: 'center', flexDirection: 'row', height: 64, paddingHorizontal: 18 },
-  close: { alignItems: 'center', height: 36, justifyContent: 'center', width: 36 },
-  title: { color: INK, fontSize: 17, fontWeight: '600', marginLeft: 18 },
-  profileCard: { alignItems: 'center', backgroundColor: CARD, borderRadius: 24, flexDirection: 'row', gap: 14, marginHorizontal: 16, marginTop: 14, padding: 16 },
-  avatarImage: { backgroundColor: '#EDEDEB', borderRadius: 28, height: 56, width: 56 },
-  avatarFallback: { alignItems: 'center', backgroundColor: '#EDEDEB', borderRadius: 28, height: 56, justifyContent: 'center', width: 56 },
-  avatarText: { color: '#3A3A38', fontSize: 19, fontWeight: '600' },
-  profileText: { flex: 1, gap: 3 },
-  name: { color: INK, fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  email: { color: MUTED, fontSize: 14 },
-  content: { paddingHorizontal: 16, paddingTop: 16 },
-  offerCard: { alignItems: 'center', backgroundColor: CARD, borderRadius: 28, flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 16 },
-  offerText: { flex: 1, marginLeft: 13 },
-  offerTitle: { color: INK, fontSize: 13, fontWeight: '600' },
-  offerSubtitle: { color: MUTED, fontSize: 11, marginTop: 3 },
-  offerEmphasis: { color: INK, fontWeight: '500' },
-  claim: { backgroundColor: '#0A47F0', borderRadius: 14, marginLeft: 10, paddingHorizontal: 12, paddingVertical: 5 },
-  claimText: { color: '#FFFFFF', fontSize: 13, fontWeight: '500' },
-  sectionTitle: { color: MUTED, fontSize: 14, marginBottom: 16, marginLeft: 16, marginTop: 18 },
-  group: { gap: 2 },
-  row: { alignItems: 'center', backgroundColor: '#FAFAFA', borderRadius: 4, flexDirection: 'row', minHeight: 56, paddingHorizontal: 16, paddingVertical: 14 },
-  rowFirst: { borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  rowLast: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-  rowPressed: { backgroundColor: '#ECECEC' },
-  rowIcon: { alignItems: 'center', marginRight: 17, width: 24 },
-  rowLabel: { color: INK, fontSize: 16, fontWeight: '500' },
-  rowSubtitle: { color: MUTED, fontSize: 14, marginTop: 3 },
-  logoutGroup: { marginTop: 24 },
-  logoutLabel: { color: '#D92D20' },
-  pressed: { opacity: 0.6 },
+  page: { backgroundColor: PAGE },
+  center: { alignItems: 'center', left: 60, position: 'absolute', right: 60 },
+  title: { ...t, fontSize: 17, fontWeight: '700', letterSpacing: -0.4 },
+  sub: { ...t, color: MUTED, fontSize: 11.5, fontWeight: '500', marginTop: 1 },
+  headerSpacer: { height: 34, width: 34 },
+
+  // Profile: compact photo with a white ring, like the reference.
+  profile: { alignItems: 'center', paddingBottom: 4, paddingTop: 10 },
+  avatar: { backgroundColor: '#EDEDEF', borderRadius: AVATAR / 2, height: AVATAR, width: AVATAR },
+  avatarFallback: { alignItems: 'center', backgroundColor: '#1D1D1F', justifyContent: 'center' },
+  avatarText: { color: '#FFFFFF', fontFamily: Fonts.sans, fontSize: 25, fontWeight: '700', letterSpacing: -0.5 },
+  name: { ...t, fontSize: 18, fontWeight: '700', letterSpacing: -0.4, marginTop: 12, maxWidth: '90%' },
+  email: { ...t, color: MUTED, fontSize: 13.5, marginTop: 2, maxWidth: '90%' },
+
+  plan: { alignItems: 'center', backgroundColor: '#F5F8FF', borderColor: '#E4ECFD', borderCurve: 'continuous', borderRadius: 16, borderWidth: 1, flexDirection: 'row', gap: 12, marginTop: 20, paddingLeft: 16, paddingRight: 12, paddingVertical: 12 } as object,
+  planCopy: { flex: 1, minWidth: 0 },
+  planTitle: { ...t, fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },
+  planSub: { ...t, color: '#5E6473', fontSize: 12.5, marginTop: 2 },
+  planCta: { alignItems: 'center', backgroundColor: BLUE, borderRadius: 16, height: 32, justifyContent: 'center', paddingHorizontal: 14 },
+  planCtaPressed: { opacity: 0.85 },
+  planCtaText: { color: '#FFFFFF', fontFamily: Fonts.sans, fontSize: 13, fontWeight: '600' },
+
+  // Lists: small caps label on the grey page, then full-width white rows split by a hairline of page colour.
+  section: { ...t, color: MUTED, fontSize: 12, fontWeight: '500', letterSpacing: 0.4, marginBottom: 2, marginTop: 26, textTransform: 'uppercase' },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 14, marginHorizontal: -16, minHeight: 60, paddingHorizontal: 16 },
+  rowPressed: { backgroundColor: '#F7F7F8' },
+  // Hairline between rows, starting under the label (after the icon).
+  rowLine: { backgroundColor: '#EEEEF0', height: StyleSheet.hairlineWidth, left: 66, position: 'absolute', right: 0, top: 0 },
+  // Soft tile behind each icon, like the reference.
+  rowIcon: { alignItems: 'center', backgroundColor: '#F4F4F6', borderCurve: 'continuous', borderRadius: 10, height: 36, justifyContent: 'center', width: 36 } as object,
+  rowIconDanger: { backgroundColor: 'rgba(217,61,66,0.08)' },
+  rowLabel: { ...t, flex: 1, fontSize: 15, fontWeight: '500', letterSpacing: -0.15 },
+  rowValue: { ...t, color: MUTED, fontSize: 13.5, marginRight: -6 },
+  logoutGap: { backgroundColor: '#EEEEF0', height: StyleSheet.hairlineWidth, marginBottom: 4, marginTop: 20 },
 });
