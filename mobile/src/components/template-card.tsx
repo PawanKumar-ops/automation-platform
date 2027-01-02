@@ -56,7 +56,7 @@ export function TemplateCard({
     const extra = card.icons.length - visible.length;
     return (
         <Pressable accessibilityHint="Opens template details" accessibilityLabel={card.title} onPress={() => openTemplate(card)}
-            style={({ pressed }) => [styles.templateCard, { backgroundColor: card.tint, width }, pressed && styles.cardPressed]}>
+            style={({ pressed }) => [styles.templateCard, { backgroundColor: card.tint, width }]}>
             <View style={styles.templateMain}>
                 <View style={styles.templateIcons}>
                     {visible.map((icon, index) => (
@@ -219,5 +219,4 @@ const styles = StyleSheet.create({
         width: 52,
     },
     pressed: { opacity: 0.6 },
-    cardPressed: { opacity: 0.92, transform: [{ scale: 0.985 }] },
 });

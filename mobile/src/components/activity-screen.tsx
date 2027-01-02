@@ -6,7 +6,11 @@ import { router } from 'expo-router';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useQuery } from '@tanstack/react-query';
+
+import { workflowsApi } from '@/auth/auth-api';
 import { useAuth } from '@/auth/auth-context';
+import { queryKeys } from '@/auth/query-client';
 import { BOTTOM_NAV_SPACE, BottomNav } from '@/components/bottom-nav';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { Fonts } from '@/constants/theme';
@@ -127,6 +131,9 @@ export function ActivityScreen() {
     const total = bars.reduce((s, b) => s + b.value, 0);
     const limit = range === 'week' ? TASK_LIMIT : range === 'month' ? TASK_LIMIT * 4 : TASK_LIMIT * 52;
     const performed = Math.min(total, limit);
+    const workflowQuery = useQuery({ queryKey: queryKeys.workflows(user?.id), queryFn: () => workflowsApi.list(), enabled: Boolean(user?.id) });
+    const workflows = workflowQuery.data;
+    const activeCount = workflows?.filter((w) => w.status === 'active').length;
     const initials = user?.name?.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase() || 'U';
     const appTotal = APPS.reduce((s, a) => s + a.tasks, 0);
 
@@ -181,8 +188,11 @@ export function ActivityScreen() {
                             </Text>
                         </View>
                         <View style={styles.card}>
-                            <Text style={styles.cardLabel}>Time Saved</Text>
-                            <Text style={styles.cardValue}>{((performed * 1.6) / 60).toFixed(1)} hrs</Text>
+                            <Text style={styles.cardLabel}>Active Workflows</Text>
+                            <Text style={styles.cardValue}>
+                                {activeCount === undefined ? '–' : activeCount.toLocaleString()}
+                                {workflows ? <Text style={styles.cardSub}>/{workflows.length.toLocaleString()}</Text> : null}
+                            </Text>
                         </View>
                     </View>
                     <Pressable

@@ -141,8 +141,8 @@ export function TemplateDetailScreen() {
           {/* Hero: the card the user tapped, enlarged. */}
           <View style={[styles.hero, { backgroundColor: template.tint }]}>
             <View style={styles.heroIcons}>
-              {apps.slice(0, 4).map((a, i) => <View key={a.icon} style={[styles.heroIcon, i > 0 && { marginLeft: -12 }]}><IconifyIcon color={INK} name={a.icon} size={26} /></View>)}
-              {apps.length > 4 ? <View style={[styles.heroIcon, { marginLeft: -12 }]}><Text style={styles.heroMore}>+{apps.length - 4}</Text></View> : null}
+              {apps.slice(0, 4).map((a, i) => <View key={a.icon} style={[styles.heroIcon, i > 0 && styles.heroOverlap]}><IconifyIcon color={INK} name={a.icon} size={24} /></View>)}
+              {apps.length > 4 ? <View style={[styles.heroIcon, styles.heroOverlap]}><Text style={styles.heroMore}>+{apps.length - 4}</Text></View> : null}
             </View>
             <Text accessibilityRole="header" style={styles.title}>{template.title}</Text>
             <Text style={styles.description}>{template.description}</Text>
@@ -210,8 +210,8 @@ export function TemplateDetailScreen() {
               <IconifyIcon color={INK} name="lucide:share" size={16} />
             </Pressable>
             <Pressable accessibilityLabel={saved ? 'Remove from saved' : 'Save template'} accessibilityRole="button" accessibilityState={{ selected: saved }}
-              onPress={() => toast.success(toggleSaved(template) ? 'Saved to your templates' : 'Removed from saved')} style={({ pressed }) => [hs.circle, saved && hs.circleOn, pressed && hs.pressed]}>
-              <IconifyIcon color={saved ? BLUE : INK} name={saved ? 'lucide:bookmark-check' : 'lucide:bookmark'} size={17} />
+              onPress={() => toast.success(toggleSaved(template) ? 'Saved to your templates' : 'Removed from saved')} style={({ pressed }) => [hs.circle, pressed && hs.pressed]}>
+              <IconifyIcon color={INK} name={saved ? 'ph:bookmark-simple-fill' : 'ph:bookmark-simple'} size={18} />
             </Pressable>
           </View>
         </View>
@@ -302,12 +302,13 @@ const t = { color: INK, fontFamily: Fonts.sans } as const;
 const styles = StyleSheet.create({
   missing: { justifyContent: 'center', padding: 24 },
   barTitle: { flex: 1, marginHorizontal: 12, textAlign: 'center' },
-  hero: { borderCurve: 'continuous', borderRadius: 28, marginTop: 4, padding: 20, paddingTop: 22 } as object,
-  heroIcons: { flexDirection: 'row', marginBottom: 18 },
-  heroIcon: { alignItems: 'center', backgroundColor: '#FFFFFF', borderColor: 'rgba(255,255,255,0.7)', borderRadius: 26, borderWidth: 2, height: 52, justifyContent: 'center', width: 52 },
-  heroMore: { ...t, fontSize: 14, fontWeight: '700' },
-  title: { ...t, fontSize: 24, fontWeight: '700', letterSpacing: -0.7, lineHeight: 30 },
-  description: { ...t, color: '#55565C', fontSize: 14.5, lineHeight: 21, marginTop: 8 },
+  hero: { borderColor: 'rgba(17,17,17,0.05)', borderCurve: 'continuous', borderRadius: 28, borderWidth: StyleSheet.hairlineWidth, marginTop: 4, padding: 22 } as object,
+  heroIcons: { alignItems: 'center', flexDirection: 'row', marginBottom: 20 },
+  heroIcon: { alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 24, height: 48, justifyContent: 'center', width: 48, boxShadow: '0 0 0 2px rgba(255,255,255,0.9), 0 1px 3px rgba(17,17,17,0.08)' } as object,
+  heroOverlap: { marginLeft: -10 },
+  heroMore: { ...t, color: '#3A3A3F', fontSize: 13, fontWeight: '700' },
+  title: { ...t, fontSize: 24, fontWeight: '700', letterSpacing: -0.6, lineHeight: 30 },
+  description: { ...t, color: '#5E5E63', fontSize: 14.5, lineHeight: 21, marginTop: 6 },
 
 
   sectionHead: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' },
