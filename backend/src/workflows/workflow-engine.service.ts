@@ -300,6 +300,8 @@ export class WorkflowEngine {
       if (isDuplicateKey(error)) return null; // Already handled by an earlier poll.
       throw error;
     }
+    // The trigger firing is a task for the trigger app. Runs are unique per trigger item, so it counts once.
+    if (workflow.trigger?.app) await this.activity?.recordTask(workflow.userId, workflow.trigger.app, run.createdAt ?? new Date());
     await this.enqueue(run.id as string);
     return run;
   }
