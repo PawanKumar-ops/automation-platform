@@ -32,7 +32,7 @@ const SECTIONS: Section[] = [
     { key: 'notifications', icon: 'lucide:bell', label: 'Notifications', href: '/notifications' },
   ] },
   { title: 'Subscription', rows: [
-    { key: 'billing', icon: 'lucide:credit-card', label: 'Plans & billing', value: 'Free' },
+    { key: 'billing', icon: 'lucide:credit-card', label: 'Plans & billing', value: 'Free', href: '/subscription' },
   ] },
   { title: 'Support', rows: [
     { key: 'help', icon: 'lucide:life-buoy', label: 'Help center' },
@@ -111,7 +111,7 @@ export function SettingsScreen() {
               <Text numberOfLines={1} style={styles.planTitle}>Do more with Taskvyn</Text>
               <Text numberOfLines={1} style={styles.planSub}>More tasks, premium apps and much more</Text>
             </View>
-            <Pressable accessibilityLabel="Upgrade your plan" accessibilityRole="button" hitSlop={6} onPress={() => soon('Plans & billing')}
+            <Pressable accessibilityLabel="Upgrade your plan" accessibilityRole="button" hitSlop={6} onPress={() => router.push('/subscription')}
               style={({ pressed }) => [styles.planCta, pressed && styles.planCtaPressed]}>
               <Text style={styles.planCtaText}>Upgrade</Text>
             </Pressable>
