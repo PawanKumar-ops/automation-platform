@@ -8,14 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useQuery } from '@tanstack/react-query';
 
-import { workflowsApi } from '@/auth/auth-api';
+import { activityApi, type ActivityData } from '@/auth/auth-api';
 import { useAuth } from '@/auth/auth-context';
 import { queryKeys } from '@/auth/query-client';
 import { BOTTOM_NAV_SPACE, BottomNav } from '@/components/bottom-nav';
 import { IconifyIcon } from '@/components/iconify-icon';
 import { Fonts } from '@/constants/theme';
 
-type Range = 'week' | 'month' | 'year';
+type Range = 'week' | 'month';
 type Icon = `${string}:${string}`;
 
 const INK = '#111111';
@@ -31,20 +31,6 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIME_SLOTS = ['12am', '3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const APPS: { name: string; icon: Icon; tasks: number }[] = [
-    { name: 'Gmail', icon: 'logos:google-gmail', tasks: 182 },
-    { name: 'Slack', icon: 'logos:slack-icon', tasks: 141 },
-    { name: 'Notion', icon: 'logos:notion-icon', tasks: 96 },
-    { name: 'Google Calendar', icon: 'logos:google-calendar', tasks: 74 },
-    { name: 'Google Drive', icon: 'thesvg-color:google-drive-2026', tasks: 58 },
-    { name: 'GitHub', icon: 'logos:github-icon', tasks: 43 },
-    { name: 'Figma', icon: 'logos:figma', tasks: 27 },
-    { name: 'Discord', icon: 'logos:discord-icon', tasks: 21 },
-];
-
-// Stable placeholder usage so values don't jump between renders.
-const seeded = (i: number, base: number, spread: number) => Math.round(base + spread * Math.abs(Math.sin(i * 12.9898 + 4.1)));
-
 type Period = { key: string; top: string; bottom: string };
 
 function buildPeriods(range: Range, today: Date): { items: Period[]; current: number } {
@@ -58,26 +44,30 @@ function buildPeriods(range: Range, today: Date): { items: Period[]; current: nu
         });
         return { items, current: (today.getDay() + 6) % 7 };
     }
-    if (range === 'month') {
-        const items = MONTHS.map((m) => ({ key: m, top: m, bottom: String(today.getFullYear()) }));
-        return { items, current: today.getMonth() };
-    }
-    const items = Array.from({ length: 5 }, (_, i) => {
-        const y = today.getFullYear() - 4 + i;
-        return { key: String(y), top: String(y), bottom: i === 4 ? 'Now' : 'Year' };
-    });
-    return { items, current: 4 };
+    const items = MONTHS.map((m) => ({ key: m, top: m, bottom: String(today.getFullYear()) }));
+    return { items, current: today.getMonth() };
 }
 
-function buildBars(range: Range, period: number) {
+/** Local [from, to) of the selected day (Weeks) or month (Months). */
+function periodWindow(range: Range, period: number, today: Date): [Date, Date] {
     if (range === 'week') {
-        const sampleTasks = [28, 22, 54, 118, 90, 108, 71, 43];
-        return TIME_SLOTS.map((label, i) => ({
-            label, value: sampleTasks[i] + seeded(i + period * TIME_SLOTS.length, 0, 20),
-        }));
+        const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + period);
+        return [from, new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1)];
     }
-    if (range === 'month') return ['W1', 'W2', 'W3', 'W4', 'W5'].map((label, i) => ({ label, value: seeded(i + period * 5, 120, 600) }));
-    return MONTHS.map((label, i) => ({ label, value: seeded(i + period * 12, 400, 2600) }));
+    return [new Date(today.getFullYear(), period, 1), new Date(today.getFullYear(), period + 1, 1)];
+}
+
+/** Groups server hours (UTC hour starts) into local 3-hour slots or month weeks. */
+function buildBars(range: Range, from: Date, hours: ActivityData['hours'] | undefined) {
+    const labels = range === 'week' ? TIME_SLOTS : ['W1', 'W2', 'W3', 'W4', 'W5'];
+    const values = labels.map(() => 0);
+    for (const [t, n] of hours ?? []) {
+        const d = new Date(t);
+        if (d < from) continue;
+        const i = range === 'week' ? Math.floor(d.getHours() / 3) : Math.min(Math.floor((d.getDate() - 1) / 7), 4);
+        values[i] += n;
+    }
+    return labels.map((label, i) => ({ label, value: values[i] }));
 }
 
 export function ActivityScreen() {
@@ -109,7 +99,16 @@ export function ActivityScreen() {
     const [period, setPeriod] = useState(current);
     useEffect(() => setPeriod(current), [current, range]);
 
-    const bars = useMemo(() => buildBars(range, period), [range, period]);
+    const [from, to] = useMemo(() => periodWindow(range, period, today), [range, period, today]);
+    const activityQuery = useQuery({
+        queryKey: queryKeys.activity(user?.id, from.getTime(), to.getTime()),
+        queryFn: () => activityApi.get(from, to),
+        // Future periods have no usage yet; skip the request.
+        enabled: Boolean(user?.id) && from.getTime() <= Date.now(),
+        staleTime: 60_000,
+    });
+    const activity = activityQuery.data;
+    const bars = useMemo(() => buildBars(range, from, activity?.hours), [range, from, activity]);
     const dismissTip = useRef<(() => void) | null>(null);
 
     // Months scroll: centre the current month with a gentle animated settle so the row reads as scrollable.
@@ -129,13 +128,12 @@ export function ActivityScreen() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [range, calViewW]);
     const total = bars.reduce((s, b) => s + b.value, 0);
-    const limit = range === 'week' ? TASK_LIMIT : range === 'month' ? TASK_LIMIT * 4 : TASK_LIMIT * 52;
+    const limit = range === 'week' ? TASK_LIMIT : TASK_LIMIT * 4;
     const performed = Math.min(total, limit);
-    const workflowQuery = useQuery({ queryKey: queryKeys.workflows(user?.id), queryFn: () => workflowsApi.list(), enabled: Boolean(user?.id) });
-    const workflows = workflowQuery.data;
-    const activeCount = workflows?.filter((w) => w.status === 'active').length;
+    const workflows = activity?.workflows;
+    const activeCount = workflows?.active;
     const initials = user?.name?.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase() || 'U';
-    const appTotal = APPS.reduce((s, a) => s + a.tasks, 0);
+    const apps = activity?.apps ?? [];
 
     return (
         <View onTouchStart={() => dismissTip.current?.()} style={styles.screen}>
@@ -191,7 +189,7 @@ export function ActivityScreen() {
                             <Text style={styles.cardLabel}>Active Workflows</Text>
                             <Text style={styles.cardValue}>
                                 {activeCount === undefined ? '–' : activeCount.toLocaleString()}
-                                {workflows ? <Text style={styles.cardSub}>/{workflows.length.toLocaleString()}</Text> : null}
+                                {workflows ? <Text style={styles.cardSub}>/{workflows.total.toLocaleString()}</Text> : null}
                             </Text>
                         </View>
                     </View>
@@ -210,14 +208,14 @@ export function ActivityScreen() {
 
                     <Text style={styles.sectionTitle}>App usage</Text>
                     <View style={styles.list}>
-                        {APPS.map((app) => {
-                            const tasks = Math.round((app.tasks / appTotal) * total);
+                        {apps.map((app) => {
+                            const tasks = app.tasks;
                             return (
-                                <View key={app.name} style={styles.row}>
-                                    <View style={styles.appIcon}><IconifyIcon name={app.icon} size={22} /></View>
+                                <View key={app.key} style={styles.row}>
+                                    <View style={styles.appIcon}><IconifyIcon name={(app.icon ?? 'lucide:box') as Icon} size={22} /></View>
                                     <View style={{ flex: 1 }}>
                                         <Text numberOfLines={1} style={styles.appName}>{app.name}</Text>
-                                        <Text style={styles.appMeta}>{Math.round((app.tasks / appTotal) * 100)}% of activity</Text>
+                                        <Text style={styles.appMeta}>{total ? Math.round((app.tasks / total) * 100) : 0}% of activity</Text>
                                     </View>
                                     <Text style={styles.appValue}>{tasks.toLocaleString()}<Text style={styles.appUnit}> tasks</Text></Text>
                                 </View>
@@ -295,7 +293,7 @@ function ChartBar({ height, active, delay, onPress, onLayout, label, width }: { 
 }
 
 function BarChart({ bars, dismissRef }: { bars: { label: string; value: number }[]; dismissRef: { current: (() => void) | null } }) {
-    const max = Math.max(...bars.map((b) => b.value));
+    const max = Math.max(1, ...bars.map((b) => b.value)); // avoid divide-by-zero on empty periods
     const [selected, setSelected] = useState(() => bars.findIndex((b) => b.value === max));
     const [tip, setTip] = useState<number | null>(null);
     const [contentW, setContentW] = useState(0);
@@ -379,7 +377,6 @@ function BarChart({ bars, dismissRef }: { bars: { label: string; value: number }
 const OPTIONS: { key: Range; label: string; icon: Icon }[] = [
     { key: 'week', label: 'Weeks', icon: 'lucide:calendar-days' },
     { key: 'month', label: 'Months', icon: 'lucide:calendar-range' },
-    { key: 'year', label: 'Years', icon: 'lucide:calendar' },
 ];
 
 /** Frosted dropdown matching the canvas context menu; closes on any outside tap. */

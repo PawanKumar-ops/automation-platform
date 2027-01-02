@@ -17,6 +17,9 @@ import { WorkflowsService } from './workflows.service';
 import { RecoveryScheduler } from './recovery-scheduler.service';
 import { FoldersController } from './folders.controller';
 import { FoldersService } from './folders.service';
+import { ActivityController } from './activity.controller';
+import { ActivityService } from './activity.service';
+import { UsageBucket, UsageBucketSchema } from './schemas/usage-bucket.schema';
 
 @Module({
   imports: [
@@ -25,18 +28,20 @@ import { FoldersService } from './folders.service';
       { name: Folder.name, schema: FolderSchema },
       { name: WorkflowRun.name, schema: WorkflowRunSchema },
       { name: ActionExecution.name, schema: ActionExecutionSchema },
+      { name: UsageBucket.name, schema: UsageBucketSchema },
     ]),
     QueueModule,
     ConnectionsModule,
     IntegrationsModule,
   ],
-  controllers: [WorkflowsController, FoldersController],
+  controllers: [WorkflowsController, FoldersController, ActivityController],
   providers: [
     TriggerScheduler,
     RecoveryScheduler,
     WorkflowEngine,
     WorkflowsService,
     FoldersService,
+    ActivityService,
     // Workers only run where PROCESS_ROLE allows (all | worker).
     ...(runsWorkers() ? [TriggerPollProcessor, WorkflowRunProcessor] : []),
   ],

@@ -13,6 +13,7 @@ import { ActionExecution, ActionExecutionDocument } from './schemas/action-execu
 import { WorkflowRun, WorkflowRunDocument } from './schemas/workflow-run.schema';
 import { Workflow, WorkflowDocument, WorkflowStep } from './schemas/workflow.schema';
 import { TriggerScheduler } from './trigger-scheduler.service';
+import { ActivityService } from './activity.service';
 
 const POLL_LEASE_MS = 5 * 60 * 1000;
 const MAX_NEW_ITEMS_PER_POLL = 50;
@@ -64,6 +65,7 @@ export class WorkflowEngine {
     @InjectQueue(WORKFLOW_RUN_QUEUE) private readonly runQueue: Queue<WorkflowRunJob>,
     private readonly runner: StepRunner,
     private readonly scheduler: TriggerScheduler,
+    private readonly activity?: ActivityService,
   ) {}
 
   async pollWorkflow(workflowId: string): Promise<void> {
@@ -530,6 +532,8 @@ export class WorkflowEngine {
         }
 
         await this.runs.updateOne({ _id: run._id }, update).exec();
+        // One task per successful action, counted once (recovered steps skip this path).
+        await this.activity?.recordTask(run.userId, step.app, now);
       } catch (error) {
         // The external action already succeeded. Never classify it as failed and
         // never dispatch it again. Mark the run step pending/recoverable and retry;

@@ -262,6 +262,15 @@ const clean = (step: WorkflowStepConfig): WorkflowStepConfig => ({
   id: step.id, app: step.app, operation: step.operation, input: step.input, ...(step.connectionId ? { connectionId: step.connectionId } : {}),
 });
 
+export type ActivityData = {
+  hours: [number, number][];
+  apps: { key: string; name: string; icon: string | null; tasks: number }[];
+  workflows: { active: number; total: number };
+};
+export const activityApi = {
+  get: (from: Date, to: Date) => api<ActivityData>(`/activity?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, {}, true),
+};
+
 export const workflowsApi = {
   list: (folderId?: string) => api<Workflow[]>(`/workflows${folderId ? `?folderId=${encodeURIComponent(folderId)}` : ''}`, {}, true),
   get: (id: string) => api<Workflow>(`/workflows/${encodeURIComponent(id)}`, {}, true),

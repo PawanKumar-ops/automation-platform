@@ -18,6 +18,7 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   folders: (userId?: string) => ['folders', userId] as const,
   workflows: (userId?: string) => ['workflows', userId] as const,
+  activity: (userId: string | undefined, from: number, to: number) => ['activity', userId, from, to] as const,
   folderWorkflows: (userId: string | undefined, folderId: string) => ['folder-workflows', userId, folderId] as const,
   workflow: (userId: string | undefined, workflowId: string) => ['workflow', userId, workflowId] as const,
   workflowRun: (userId: string | undefined, workflowId: string, runId: string) => ['workflow-run', userId, workflowId, runId] as const,
