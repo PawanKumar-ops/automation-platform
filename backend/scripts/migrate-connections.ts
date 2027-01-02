@@ -4,6 +4,7 @@ import { ConnectedAccount, ConnectedAccountSchema } from '../src/connections/sch
 import { OAuthState, OAuthStateSchema } from '../src/connections/schemas/oauth-state.schema';
 import { Workflow, WorkflowSchema } from '../src/workflows/schemas/workflow.schema';
 import { WorkflowRun, WorkflowRunSchema } from '../src/workflows/schemas/workflow-run.schema';
+import { UsageBucket, UsageBucketSchema } from '../src/workflows/schemas/usage-bucket.schema';
 
 async function main() {
   const uri = process.env.MONGODB_URI?.trim();
@@ -16,6 +17,7 @@ async function main() {
     await oauthStates.createIndexes();
     await connection.model(Workflow.name, WorkflowSchema).createIndexes();
     await connection.model(WorkflowRun.name, WorkflowRunSchema).createIndexes();
+    await connection.model(UsageBucket.name, UsageBucketSchema).createIndexes();
   } finally {
     await connection.close();
   }

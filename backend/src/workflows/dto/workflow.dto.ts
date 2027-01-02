@@ -148,3 +148,12 @@ export class ListRunsDto {
   @Max(100)
   limit?: number;
 }
+
+/** Activity window: the client's local day or month as ISO instants. */
+export class ActivityQueryDto {
+  @IsDateString({ strict: true })
+  from!: string;
+
+  @IsDateString({ strict: true })
+  to!: string;
+}

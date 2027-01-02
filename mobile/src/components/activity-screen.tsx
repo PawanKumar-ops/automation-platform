@@ -28,7 +28,8 @@ const CHART_HEIGHT = 120;
 const TASK_LIMIT = 1000;
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const TIME_SLOTS = ['12am', '3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm'];
+// Each bar covers the 3 hours ending at its label, e.g. 3pm–6pm shows under 6pm.
+const TIME_SLOTS = ['3am', '6am', '9am', '12pm', '3pm', '6pm', '9pm', '12am'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 type Period = { key: string; top: string; bottom: string };
